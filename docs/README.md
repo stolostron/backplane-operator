@@ -4,6 +4,13 @@
 
 See [Overriding Images](override-images.md ) for details about modifying images at runtime
 
+### CAPK Operand Image
+
+The CAPK deployment requires an operand image that supports the
+`--exclude-annotations` flag. The product release must provide the
+`cluster_api_provider_kubevirt` related image from a CAPK build containing that
+capability; a floating image from an earlier CAPK release is not sufficient.
+
 ### Disable MCE Operator
 
 Once installed, the mce operator will monitor changes in the cluster that affect an instance of the mce and reconcile deviations to maintain desired state. To stop the operator from making these changes you can apply an annotation to the mce instance.
