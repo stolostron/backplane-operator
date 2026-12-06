@@ -13,5 +13,14 @@ rules:
     resources: ["apiservers"]
     verbs: ["get", "list", "watch"]
   - apiGroups: [""]
+    resources: ["configmaps"]
+    resourceNames:
+      - openshift-service-ca.crt
+      - service-ca.crt
+      - service-ca
+      - service-ca-root-ca
+      - service-ca-bundle
+    verbs: ["get"]
+  - apiGroups: [""]
     resources: ["users", "groups", "serviceaccounts"]
     verbs: ["impersonate"]
