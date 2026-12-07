@@ -1,11 +1,11 @@
 {
   "4.22": {
     "tag": "mce-5.0__v4.22__backplane-rhel9-operator",
-    "digest": "sha256:378be1a11a312a6e4560c92f17b377d23674e7561331d0dc2960383abde404a2",
-    "last_modified": "Mon, 07 Dec 2026 08:22:39 -0000",
-    "start_ts": 1796631759,
-    "nvr": "backplane-operator-fbc-5.0.0-20261207071916.ocp4.22",
-    "build_date": "2026-12-07T08:12:19Z",
+    "digest": "sha256:cdf02f5275c74280fb8ef6a29e405d9381211beb78fad0deadf203b53116ab95",
+    "last_modified": "Mon, 07 Dec 2026 16:09:12 -0000",
+    "start_ts": 1796659752,
+    "nvr": "backplane-operator-fbc-5.0.0-20261207144100.ocp4.22",
+    "build_date": "2026-12-07T16:05:32Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
     "commit_id": "eeb351a454bddf624a772a47f7b5495738c85d1b"
   },
@@ -21,11 +21,11 @@
   },
   "5.0": {
     "tag": "mce-5.0__v5.0__backplane-rhel9-operator",
-    "digest": "sha256:c158a927d1f0eb81ae22a76c2d0ec15b3e7d0d00b7db6f05fadd50905d2c3551",
-    "last_modified": "Mon, 07 Dec 2026 12:03:00 -0000",
-    "start_ts": 1796644980,
-    "nvr": "backplane-operator-fbc-5.0.0-20261207113600.ocp5.0",
-    "build_date": "2026-12-07T11:53:58Z",
+    "digest": "sha256:0f6f415dfd04896a35819b7938c135f5cfbef38695ec2aa9aaf48b98b7b2cf67",
+    "last_modified": "Mon, 07 Dec 2026 14:54:24 -0000",
+    "start_ts": 1796655264,
+    "nvr": "backplane-operator-fbc-5.0.0-20261207144103.ocp5.0",
+    "build_date": "2026-12-07T14:50:46Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
     "commit_id": "eeb351a454bddf624a772a47f7b5495738c85d1b"
   },
