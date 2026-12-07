@@ -7,8 +7,8 @@ require (
 	github.com/go-logr/logr v1.4.4
 	github.com/onsi/ginkgo/v2 v2.27.4
 	github.com/onsi/gomega v1.42.1
-	github.com/openshift/api v0.0.0-20260825094607-13a84dedc5a3
-	github.com/openshift/hive/apis v0.0.0-20261009005406-0948ca7420ef
+	github.com/openshift/api v0.0.0-20260829233811-31af9f93e31e
+	github.com/openshift/hive/apis v0.0.0-20261125050545-06eabadcaa11
 	github.com/operator-framework/api v0.23.0
 	github.com/operator-framework/operator-lib v0.12.0
 	github.com/pkg/errors v0.9.1
@@ -69,7 +69,7 @@ require (
 	github.com/modern-go/concurrent v0.0.0-20180306012644-bacd9c7ef1dd // indirect
 	github.com/modern-go/reflect2 v1.0.3-0.20250322232337-35a7c28c31ee // indirect
 	github.com/munnerz/goautoneg v0.0.0-20191010083416-a7dc8b61c822 // indirect
-	github.com/openshift/installer v1.5.0-rc-1 // indirect
+	github.com/openshift/installer v1.5.0-rc-2 // indirect
 	github.com/openshift/library-go v0.0.0-20260505113324-de46cb8e2ddc // indirect
 	github.com/pmezard/go-difflib v1.0.1-0.20181226105442-5d4384ee4fb2 // indirect
 	github.com/prometheus/client_golang v1.23.2 // indirect
