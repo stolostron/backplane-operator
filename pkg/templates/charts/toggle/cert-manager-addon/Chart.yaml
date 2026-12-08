@@ -1,0 +1,8 @@
+apiVersion: v2
+name: cert-manager-addon
+description: Installs the OpenShift cert-manager operator on managed clusters through an OCM template add-on
+type: application
+# The installer replaces this version with the release branch version
+# (updateChartVersion in backplane-operator charts-config.yaml).
+version: 0.1.0
+appVersion: "0.1.0"

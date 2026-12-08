@@ -12,6 +12,8 @@ components:
         skipRBACOverrides: true
         updateChartVersion: true
         escape-template-variables:
+          - "OPERATOR_GROUP_NAME"
+          - "SUBSCRIPTION_NAME"
           - "OPERATOR_PACKAGE"
           - "CHANNEL"
           - "CATALOG_SOURCE"

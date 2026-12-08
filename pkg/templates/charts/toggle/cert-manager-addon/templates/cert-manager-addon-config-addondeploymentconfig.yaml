@@ -1,0 +1,22 @@
+apiVersion: addon.open-cluster-management.io/v1beta1
+kind: AddOnDeploymentConfig
+metadata:
+  name: cert-manager-addon-config
+  namespace: '{{ .Values.global.namespace }}'
+spec:
+  agentInstallNamespace: '{{ index .Values.global.templateOverrides "cert_manager_addon_operator_namespace" | default "cert-manager-operator" }}'
+  customizedVariables:
+  - name: OPERATOR_GROUP_NAME
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_operator_group_name" | default "cert-manager-operator" }}'
+  - name: SUBSCRIPTION_NAME
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_subscription_name" | default "openshift-cert-manager-operator" }}'
+  - name: OPERATOR_PACKAGE
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_operator_package" | default "openshift-cert-manager-operator" }}'
+  - name: CHANNEL
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_channel" | default "stable-v1" }}'
+  - name: CATALOG_SOURCE
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_catalog_source" | default "redhat-operators" }}'
+  - name: CATALOG_SOURCE_NAMESPACE
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_catalog_source_namespace" | default "openshift-marketplace" }}'
+  - name: UPGRADE_APPROVAL
+    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_upgrade_approval" | default "Automatic" }}'

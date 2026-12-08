@@ -22,6 +22,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/types"
 	addonv1alpha1 "open-cluster-management.io/api/addon/v1alpha1"
+	addonv1beta1 "open-cluster-management.io/api/addon/v1beta1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -1050,6 +1051,10 @@ func newCertManagerAddonReconciler(objs ...runtime.Object) *MultiClusterEngineRe
 	corev1.AddToScheme(s)
 	backplanev1.AddToScheme(s)
 	addonv1alpha1.AddToScheme(s)
+	// The cert-manager-addon chart ships AddOnTemplate/ClusterManagementAddOn/
+	// AddOnDeploymentConfig at addon.open-cluster-management.io/v1beta1 (unlike the
+	// v1alpha1 types used elsewhere in this file), so register that scheme too.
+	addonv1beta1.AddToScheme(s)
 
 	cl := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(objs...).Build()
 	return &MultiClusterEngineReconciler{
@@ -1078,15 +1083,14 @@ func certManagerAddonMCE() *backplanev1.MultiClusterEngine {
 	}
 }
 
-// Test_ensureCertManagerAddonPreview covers the InternalEngineComponent lifecycle. The
-// pkg/templates/charts/toggle/cert-manager-addon chart has not been generated yet (tracked
-// separately, see ACM-52390), so chart rendering is expected to fail here and requeue --
-// this test should be revisited once the chart is generated.
+// Test_ensureCertManagerAddonPreview covers both the InternalEngineComponent lifecycle and
+// that the chart under pkg/templates/charts/toggle/cert-manager-addon renders and applies the
+// AddOnTemplate, ClusterManagementAddOn, and AddOnDeploymentConfig it ships.
 func Test_ensureCertManagerAddonPreview(t *testing.T) {
 	os.Setenv("DIRECTORY_OVERRIDE", "../")
 	defer os.Unsetenv("DIRECTORY_OVERRIDE")
 
-	t.Run("creates InternalEngineComponent even though chart is not yet generated", func(t *testing.T) {
+	t.Run("creates InternalEngineComponent and applies addon resources", func(t *testing.T) {
 		ctx := context.TODO()
 		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
 		r := newCertManagerAddonReconciler(ns)
@@ -1096,9 +1100,8 @@ func Test_ensureCertManagerAddonPreview(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ensureCertManagerAddonPreview() returned error: %v", err)
 		}
-		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
-			t.Fatalf("ensureCertManagerAddonPreview() returned result: %v, want requeue "+
-				"(chart not yet generated)", result)
+		if result != (ctrl.Result{}) {
+			t.Fatalf("ensureCertManagerAddonPreview() returned non-zero result: %v", result)
 		}
 
 		iec := &backplanev1.InternalEngineComponent{}
@@ -1107,6 +1110,41 @@ func Test_ensureCertManagerAddonPreview(t *testing.T) {
 		}, iec); err != nil {
 			t.Errorf("expected InternalEngineComponent to exist: %v", err)
 		}
+
+		cma := &addonv1beta1.ClusterManagementAddOn{}
+		if err := r.Client.Get(ctx, types.NamespacedName{Name: "cert-manager-addon"}, cma); err != nil {
+			t.Errorf("expected ClusterManagementAddOn 'cert-manager-addon' to exist: %v", err)
+		}
+
+		at := &addonv1beta1.AddOnTemplate{}
+		if err := r.Client.Get(ctx, types.NamespacedName{Name: "cert-manager-addon-template"}, at); err != nil {
+			t.Errorf("expected AddOnTemplate 'cert-manager-addon-template' to exist: %v", err)
+		}
+
+		adc := &addonv1beta1.AddOnDeploymentConfig{}
+		if err := r.Client.Get(ctx, types.NamespacedName{
+			Name: "cert-manager-addon-config", Namespace: "test-ns",
+		}, adc); err != nil {
+			t.Errorf("expected AddOnDeploymentConfig 'cert-manager-addon-config' to exist: %v", err)
+		}
+	})
+
+	t.Run("is idempotent on second call", func(t *testing.T) {
+		ctx := context.TODO()
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
+		r := newCertManagerAddonReconciler(ns)
+		mce := certManagerAddonMCE()
+
+		if _, err := r.ensureCertManagerAddonPreview(ctx, mce); err != nil {
+			t.Fatalf("first call failed: %v", err)
+		}
+		result, err := r.ensureCertManagerAddonPreview(ctx, mce)
+		if err != nil {
+			t.Fatalf("second call returned error: %v", err)
+		}
+		if result != (ctrl.Result{}) {
+			t.Fatalf("second call returned non-zero result: %v", result)
+		}
 	})
 }
 
@@ -1114,7 +1152,7 @@ func Test_ensureNoCertManagerAddonPreview(t *testing.T) {
 	os.Setenv("DIRECTORY_OVERRIDE", "../")
 	defer os.Unsetenv("DIRECTORY_OVERRIDE")
 
-	t.Run("deletes InternalEngineComponent", func(t *testing.T) {
+	t.Run("deletes InternalEngineComponent and addon resources", func(t *testing.T) {
 		ctx := context.TODO()
 		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
 		r := newCertManagerAddonReconciler(ns)
@@ -1124,16 +1162,12 @@ func Test_ensureNoCertManagerAddonPreview(t *testing.T) {
 			t.Fatalf("setup ensureCertManagerAddonPreview() failed: %v", err)
 		}
 
-		// The chart has not been generated yet (tracked separately, see ACM-52390), so
-		// chart rendering fails and requeues before templates can be deleted. The
-		// InternalEngineComponent deletion, which happens first, still succeeds.
 		result, err := r.ensureNoCertManagerAddonPreview(ctx, mce)
 		if err != nil {
 			t.Fatalf("ensureNoCertManagerAddonPreview() returned error: %v", err)
 		}
-		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
-			t.Fatalf("ensureNoCertManagerAddonPreview() returned result: %v, want requeue "+
-				"(chart not yet generated)", result)
+		if result != (ctrl.Result{}) {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned non-zero result: %v", result)
 		}
 
 		iec := &backplanev1.InternalEngineComponent{}
@@ -1142,6 +1176,18 @@ func Test_ensureNoCertManagerAddonPreview(t *testing.T) {
 		}, iec)
 		if !apierrors.IsNotFound(err) {
 			t.Errorf("expected InternalEngineComponent to be deleted, got: %v", err)
+		}
+
+		// ClusterManagementAddOn deletion is intentionally skipped when the
+		// ClusterManagementAddOn CRD isn't present (foundation.CanInstallAddons), matching
+		// ensureNoFleetNavigation/ensureNoManagedServiceAccount -- the fake client here has
+		// no CRDs registered, so it is expected to remain.
+		adc := &addonv1beta1.AddOnDeploymentConfig{}
+		err = r.Client.Get(ctx, types.NamespacedName{
+			Name: "cert-manager-addon-config", Namespace: "test-ns",
+		}, adc)
+		if !apierrors.IsNotFound(err) {
+			t.Errorf("expected AddOnDeploymentConfig to be deleted, got: %v", err)
 		}
 	})
 
@@ -1155,9 +1201,8 @@ func Test_ensureNoCertManagerAddonPreview(t *testing.T) {
 		if err != nil {
 			t.Fatalf("ensureNoCertManagerAddonPreview() returned error: %v", err)
 		}
-		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
-			t.Fatalf("ensureNoCertManagerAddonPreview() returned result: %v, want requeue "+
-				"(chart not yet generated)", result)
+		if result != (ctrl.Result{}) {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned non-zero result: %v", result)
 		}
 	})
 }
@@ -1335,6 +1380,12 @@ func Test_ensureRenderError_AllComponents(t *testing.T) {
 		}},
 		{"ensureNoFleetNavigation", func(r *MultiClusterEngineReconciler, ctx context.Context, mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
 			return r.ensureNoFleetNavigation(ctx, mce)
+		}},
+		{"ensureCertManagerAddonPreview", func(r *MultiClusterEngineReconciler, ctx context.Context, mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
+			return r.ensureCertManagerAddonPreview(ctx, mce)
+		}},
+		{"ensureNoCertManagerAddonPreview", func(r *MultiClusterEngineReconciler, ctx context.Context, mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
+			return r.ensureNoCertManagerAddonPreview(ctx, mce)
 		}},
 		{"ensureDiscovery", func(r *MultiClusterEngineReconciler, ctx context.Context, mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
 			return r.ensureDiscovery(ctx, mce)

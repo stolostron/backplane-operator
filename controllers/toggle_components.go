@@ -357,10 +357,7 @@ func (r *MultiClusterEngineReconciler) ensureCertManagerAddonPreview(ctx context
 	templates, errs := renderer.RenderChart(chartPath, mce, r.CacheSpec.ImageOverrides, r.CacheSpec.TemplateOverrides)
 
 	if len(errs) > 0 {
-		for _, err := range errs {
-			log.Info(err.Error())
-		}
-		return ctrl.Result{RequeueAfter: requeuePeriod}, nil
+		return r.handleRenderErrors(errs, string(backplanev1.CertManagerAddonPreview), mce)
 	}
 
 	missingCRDErrorOccured := false
@@ -396,10 +393,7 @@ func (r *MultiClusterEngineReconciler) ensureNoCertManagerAddonPreview(ctx conte
 	chartPath := r.fetchChartOrCRDPath(backplanev1.CertManagerAddonPreview)
 	templates, errs := renderer.RenderChart(chartPath, mce, r.CacheSpec.ImageOverrides, r.CacheSpec.TemplateOverrides)
 	if len(errs) > 0 {
-		for _, err := range errs {
-			log.Info(err.Error())
-		}
-		return ctrl.Result{RequeueAfter: requeuePeriod}, nil
+		return r.handleRenderErrors(errs, string(backplanev1.CertManagerAddonPreview), mce)
 	}
 
 	r.StatusManager.AddComponent(toggle.DisabledStatus(types.NamespacedName{Name: backplanev1.CertManagerAddonPreview,
