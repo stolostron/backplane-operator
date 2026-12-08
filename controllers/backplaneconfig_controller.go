@@ -203,6 +203,26 @@ func (r *MultiClusterEngineReconciler) Reconcile(ctx context.Context, req ctrl.R
 		return ctrl.Result{}, nil
 	}
 
+	// Snapshot the previous components so the deferred metrics block can
+	// compare Type+Status and carry over unchanged LastTransitionTime values
+	// (many status reporters rebuild LastTransitionTime with metav1.Now() on
+	// every Status() call, which would otherwise cause the timestamp gauge to
+	// advance on every reconcile even when nothing actually changed).
+	previousComponents := make(map[string]backplanev1.ComponentCondition, len(backplaneConfig.Status.Components))
+	for _, c := range backplaneConfig.Status.Components {
+		previousComponents[c.Name+"/"+c.Kind] = c
+	}
+
+	// Snapshot the previous conditions for the same carry-over treatment.
+	// setCondition / NewCondition always stamp metav1.Now(), so condition
+	// timestamps would advance on every reconcile (e.g. paused reconcile
+	// sets Progressing→True then restores it to Unknown, producing two
+	// fresh timestamps even though the final state is unchanged).
+	previousConditions := make(map[backplanev1.MultiClusterEngineConditionType]backplanev1.MultiClusterEngineCondition, len(backplaneConfig.Status.Conditions))
+	for _, c := range backplaneConfig.Status.Conditions {
+		previousConditions[c.Type] = c
+	}
+
 	// reset the status conditions for failures that has occurred in previous iterations.
 	backplaneConfig.Status.Conditions = status.FilterOutConditionWithSubString(backplaneConfig.Status.Conditions,
 		backplanev1.MultiClusterEngineComponentFailure)
@@ -236,6 +256,42 @@ func (r *MultiClusterEngineReconciler) Reconcile(ctx context.Context, req ctrl.R
 	defer func() {
 		r.Log.Info("Updating status")
 		backplaneConfig.Status = r.StatusManager.ReportStatus(*backplaneConfig)
+
+		// Carry over LastTransitionTime from the previous status snapshot
+		// when a component's Type and Status are unchanged, so the
+		// persisted status (and the timestamp gauge) reflects real
+		// transitions rather than advancing on every reconcile (many
+		// Status() reporters rebuild with metav1.Now() unconditionally).
+		// This runs BEFORE Status().Update() so corrected timestamps are
+		// persisted and survive into the next reconcile's snapshot.
+		//
+		// Applied uniformly to ALL component kinds.  For Deployment-sourced
+		// components, the source LastTransitionTime from the Deployment's
+		// conditions is authoritative; but when Type+Status are unchanged
+		// the carried-over value is identical, so it is safe to apply
+		// carry-over unconditionally.
+		for i := range backplaneConfig.Status.Components {
+			c := &backplaneConfig.Status.Components[i]
+			key := c.Name + "/" + c.Kind
+			if prev, ok := previousComponents[key]; ok &&
+				prev.Type == c.Type &&
+				prev.Status == c.Status {
+				c.LastTransitionTime = prev.LastTransitionTime
+			}
+		}
+
+		// Same carry-over for condition timestamps.  NewCondition always
+		// stamps metav1.Now(), so without this correction every reconcile
+		// would advance condition timestamps even when Type+Status are
+		// unchanged (e.g. paused reconcile cycles).
+		for i := range backplaneConfig.Status.Conditions {
+			cond := &backplaneConfig.Status.Conditions[i]
+			if prev, ok := previousConditions[cond.Type]; ok &&
+				prev.Status == cond.Status {
+				cond.LastTransitionTime = prev.LastTransitionTime
+			}
+		}
+
 		err := r.Client.Status().Update(ctx, backplaneConfig)
 		if backplaneConfig.Status.Phase != backplanev1.MultiClusterEnginePhaseAvailable && !utils.IsPaused(backplaneConfig) {
 			retRes = ctrl.Result{RequeueAfter: requeuePeriod}
@@ -255,6 +311,18 @@ func (r *MultiClusterEngineReconciler) Reconcile(ctx context.Context, req ctrl.R
 			mcemetrics.SetMCEPhase(backplaneConfig.Name, backplaneConfig.Status.Phase)
 			mcemetrics.SetMCEComponentMetrics(backplaneConfig.Name, backplaneConfig.Status.Components)
 			mcemetrics.SetMCEReadyAndConditions(backplaneConfig.Name, backplaneConfig.Status.Phase, backplaneConfig.Status.Conditions)
+
+			// Timestamp gauges use the already-corrected persisted values.
+			mcemetrics.SetMCEComponentTimestamps(backplaneConfig.Name, backplaneConfig.Status.Components)
+
+			mcemetrics.SetMCEConditionTimestamps(backplaneConfig.Name, backplaneConfig.Status.Conditions)
+
+			// Only bump the reconcile timestamp when the reconcile itself
+			// succeeded (retErr == nil). A reconcile that fails but whose
+			// status update succeeds should NOT advance this gauge.
+			if retErr == nil {
+				mcemetrics.SetMCEReconcileTimestamp(backplaneConfig.Name)
+			}
 		}
 	}()
 
