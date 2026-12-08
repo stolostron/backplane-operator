@@ -1045,6 +1045,123 @@ func Test_ensureNoFleetNavigation(t *testing.T) {
 	})
 }
 
+func newCertManagerAddonReconciler(objs ...runtime.Object) *MultiClusterEngineReconciler {
+	s := runtime.NewScheme()
+	corev1.AddToScheme(s)
+	backplanev1.AddToScheme(s)
+	addonv1alpha1.AddToScheme(s)
+
+	cl := fake.NewClientBuilder().WithScheme(s).WithRuntimeObjects(objs...).Build()
+	return &MultiClusterEngineReconciler{
+		Client:        cl,
+		Scheme:        s,
+		StatusManager: &status.StatusTracker{Client: cl},
+		CacheSpec: CacheSpec{
+			ImageOverrides:    map[string]string{},
+			TemplateOverrides: map[string]string{},
+		},
+	}
+}
+
+func certManagerAddonMCE() *backplanev1.MultiClusterEngine {
+	return &backplanev1.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce"},
+		Spec: backplanev1.MultiClusterEngineSpec{
+			TargetNamespace:  "test-ns",
+			LocalClusterName: "local-cluster",
+			Overrides: &backplanev1.Overrides{
+				Components: []backplanev1.ComponentConfig{
+					{Name: backplanev1.CertManagerAddonPreview, Enabled: true},
+				},
+			},
+		},
+	}
+}
+
+// Test_ensureCertManagerAddonPreview covers the InternalEngineComponent lifecycle. The
+// pkg/templates/charts/toggle/cert-manager-addon chart has not been generated yet (tracked
+// separately, see ACM-52390), so chart rendering is expected to fail here and requeue --
+// this test should be revisited once the chart is generated.
+func Test_ensureCertManagerAddonPreview(t *testing.T) {
+	os.Setenv("DIRECTORY_OVERRIDE", "../")
+	defer os.Unsetenv("DIRECTORY_OVERRIDE")
+
+	t.Run("creates InternalEngineComponent even though chart is not yet generated", func(t *testing.T) {
+		ctx := context.TODO()
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
+		r := newCertManagerAddonReconciler(ns)
+		mce := certManagerAddonMCE()
+
+		result, err := r.ensureCertManagerAddonPreview(ctx, mce)
+		if err != nil {
+			t.Fatalf("ensureCertManagerAddonPreview() returned error: %v", err)
+		}
+		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
+			t.Fatalf("ensureCertManagerAddonPreview() returned result: %v, want requeue "+
+				"(chart not yet generated)", result)
+		}
+
+		iec := &backplanev1.InternalEngineComponent{}
+		if err := r.Client.Get(ctx, types.NamespacedName{
+			Name: backplanev1.CertManagerAddonPreview, Namespace: "test-ns",
+		}, iec); err != nil {
+			t.Errorf("expected InternalEngineComponent to exist: %v", err)
+		}
+	})
+}
+
+func Test_ensureNoCertManagerAddonPreview(t *testing.T) {
+	os.Setenv("DIRECTORY_OVERRIDE", "../")
+	defer os.Unsetenv("DIRECTORY_OVERRIDE")
+
+	t.Run("deletes InternalEngineComponent", func(t *testing.T) {
+		ctx := context.TODO()
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
+		r := newCertManagerAddonReconciler(ns)
+		mce := certManagerAddonMCE()
+
+		if _, err := r.ensureCertManagerAddonPreview(ctx, mce); err != nil {
+			t.Fatalf("setup ensureCertManagerAddonPreview() failed: %v", err)
+		}
+
+		// The chart has not been generated yet (tracked separately, see ACM-52390), so
+		// chart rendering fails and requeues before templates can be deleted. The
+		// InternalEngineComponent deletion, which happens first, still succeeds.
+		result, err := r.ensureNoCertManagerAddonPreview(ctx, mce)
+		if err != nil {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned error: %v", err)
+		}
+		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned result: %v, want requeue "+
+				"(chart not yet generated)", result)
+		}
+
+		iec := &backplanev1.InternalEngineComponent{}
+		err = r.Client.Get(ctx, types.NamespacedName{
+			Name: backplanev1.CertManagerAddonPreview, Namespace: "test-ns",
+		}, iec)
+		if !apierrors.IsNotFound(err) {
+			t.Errorf("expected InternalEngineComponent to be deleted, got: %v", err)
+		}
+	})
+
+	t.Run("succeeds when nothing to delete", func(t *testing.T) {
+		ctx := context.TODO()
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "test-ns"}}
+		r := newCertManagerAddonReconciler(ns)
+		mce := certManagerAddonMCE()
+
+		result, err := r.ensureNoCertManagerAddonPreview(ctx, mce)
+		if err != nil {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned error: %v", err)
+		}
+		if result != (ctrl.Result{RequeueAfter: requeuePeriod}) {
+			t.Fatalf("ensureNoCertManagerAddonPreview() returned result: %v, want requeue "+
+				"(chart not yet generated)", result)
+		}
+	})
+}
+
 func Test_handleRenderErrors(t *testing.T) {
 	scheme := runtime.NewScheme()
 	corev1.AddToScheme(scheme)

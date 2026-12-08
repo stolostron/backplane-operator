@@ -1060,6 +1060,7 @@ func (r *MultiClusterEngineReconciler) fetchChartOrCRDPath(component string) str
 
 	chartDirs := map[string]string{
 		backplanev1.AssistedService:                toggle.AssistedServiceChartDir,
+		backplanev1.CertManagerAddonPreview:        toggle.CertManagerAddonChartDir,
 		backplanev1.ClusterAPI:                     clusterAPIChartLoc,
 		backplanev1.ClusterAPIProviderAWS:          toggle.ClusterAPIProviderAWSChartDir,
 		backplanev1.ClusterAPIProviderAzurePreview: clusterAPIAzureChartLoc,
@@ -1135,6 +1136,28 @@ func (r *MultiClusterEngineReconciler) ensureToggleableComponents(ctx context.Co
 		}
 	} else {
 		log.Info(messages.SkippingExternallyManaged, "component", backplanev1.FleetNavigation)
+	}
+
+	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.CertManagerAddonPreview) {
+		if backplaneConfig.Enabled(backplanev1.CertManagerAddonPreview) && foundation.CanInstallAddons(ctx, r.Client) {
+			result, err := r.ensureCertManagerAddonPreview(ctx, backplaneConfig)
+			if result != (ctrl.Result{}) {
+				requeue = true
+			}
+			if err != nil {
+				errs[backplanev1.CertManagerAddonPreview] = err
+			}
+		} else {
+			result, err := r.ensureNoCertManagerAddonPreview(ctx, backplaneConfig)
+			if result != (ctrl.Result{}) {
+				requeue = true
+			}
+			if err != nil {
+				errs[backplanev1.CertManagerAddonPreview] = err
+			}
+		}
+	} else {
+		log.Info(messages.SkippingExternallyManaged, "component", backplanev1.CertManagerAddonPreview)
 	}
 
 	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.ImageBasedInstallOperator) {

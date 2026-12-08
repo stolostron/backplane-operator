@@ -2510,6 +2510,7 @@ func Test_ensureToggleableComponents_withExternallyManagedComponents(t *testing.
 						utils.AnnotationExternallyManaged: `[` +
 							`"managedserviceaccount","image-based-install-operator",` +
 							`"hypershift","console-mce","discovery","fleet-navigation",` +
+							`"cert-manager-addon-preview",` +
 							`"hive","assisted-service","cluster-lifecycle","cluster-manager",` +
 							`"cluster-permission","server-foundation","cluster-proxy-addon",` +
 							`"cluster-api","cluster-api-provider-aws",` +
@@ -2530,6 +2531,7 @@ func Test_ensureToggleableComponents_withExternallyManagedComponents(t *testing.
 							{Name: backplanev1.ConsoleMCE, Enabled: true},
 							{Name: backplanev1.Discovery, Enabled: true},
 							{Name: backplanev1.FleetNavigation, Enabled: true},
+							{Name: backplanev1.CertManagerAddonPreview, Enabled: true},
 							{Name: backplanev1.Hive, Enabled: true},
 							{Name: backplanev1.AssistedService, Enabled: true},
 							{Name: backplanev1.ClusterLifecycle, Enabled: true},

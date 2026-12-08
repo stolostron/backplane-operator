@@ -3,6 +3,7 @@
 | Name                             | Description                                                                                                                 | Enabled |
 |----------------------------------|-----------------------------------------------------------------------------------------------------------------------------|---------|
 | assisted-service                 | Installs OpenShift with minimal infrastructure prerequisites and comprehensive pre-flight validations.                      | True    |
+| cert-manager-addon-preview       | Installs the OpenShift cert-manager operator on managed clusters through an OCM template add-on (Tech Preview).             | False   |
 | cluster-api-preview              | Provides capabilities for declaratively handling the Cluster API lifecycle from within a managment cluster                  | False   |
 | cluster-api-provider-aws-preview | Provides declarative, Kubernetes-style APIs to cluster creation, configuration and management.                              | False   |
 | cluster-lifecycle                | Provides cluster management capabilities for {ocp-short} and {product-title-short} hub clusters.                            | True    |
