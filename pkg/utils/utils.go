@@ -25,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes"
 	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/log"
 )
 
 const (
@@ -611,19 +612,20 @@ var opensslToIANACipherMap = map[string]string{
 }
 
 // GetAPIServerTLSProfile retrieves the TLS security profile from the OpenShift APIServer resource.
-// Returns the TLSProfileSpec containing minTLSVersion and ciphers.
-// If no profile is set, returns the default Intermediate profile.
-// On non-OpenShift clusters, returns the default Intermediate profile.
+// It returns Intermediate for an unset or unrecognized profile. Groups are
+// retained only when TLSGroupPreferences is enabled for the current cluster
+// version; if that status cannot be determined, groups are left unset so Go
+// uses its defaults.
 func GetAPIServerTLSProfile(ctx context.Context, cl client.Client) (*configv1.TLSProfileSpec, error) {
 	// If running in unit test mode, return default Intermediate profile
 	if val, ok := os.LookupEnv(UnitTestEnvVar); ok && val == "true" {
-		return configv1.TLSProfiles[configv1.TLSProfileIntermediateType], nil
+		return profileWithoutGroups(configv1.TLSProfiles[configv1.TLSProfileIntermediateType]), nil
 	}
 
 	// On non-OpenShift clusters, APIServer resource doesn't exist
 	// Return default Intermediate profile
 	if !DeployOnOCP() {
-		return configv1.TLSProfiles[configv1.TLSProfileIntermediateType], nil
+		return profileWithoutGroups(configv1.TLSProfiles[configv1.TLSProfileIntermediateType]), nil
 	}
 
 	apiServer := &configv1.APIServer{}
@@ -632,25 +634,110 @@ func GetAPIServerTLSProfile(ctx context.Context, cl client.Client) (*configv1.TL
 		return nil, fmt.Errorf("failed to get APIServer resource: %w", err)
 	}
 
-	// If no TLS profile is set, use the default (Intermediate)
+	var profile *configv1.TLSProfileSpec
+
+	// If no TLS profile is set, use the default (Intermediate).
 	if apiServer.Spec.TLSSecurityProfile == nil {
-		return configv1.TLSProfiles[configv1.TLSProfileIntermediateType], nil
+		profile = configv1.TLSProfiles[configv1.TLSProfileIntermediateType]
+	} else {
+		selectedProfile := apiServer.Spec.TLSSecurityProfile
+
+		// For predefined profiles (Old, Intermediate, Modern), use the map.
+		if profileSpec, ok := configv1.TLSProfiles[selectedProfile.Type]; ok {
+			profile = profileSpec
+		} else if selectedProfile.Type == configv1.TLSProfileCustomType && selectedProfile.Custom != nil {
+			// For custom profile, use the inline spec.
+			profile = &selectedProfile.Custom.TLSProfileSpec
+		} else {
+			// Fall back to Intermediate for an unexpected profile value.
+			profile = configv1.TLSProfiles[configv1.TLSProfileIntermediateType]
+		}
 	}
 
-	profile := apiServer.Spec.TLSSecurityProfile
-
-	// For predefined profiles (Old, Intermediate, Modern), use the map
-	if profileSpec, ok := configv1.TLSProfiles[profile.Type]; ok {
-		return profileSpec, nil
+	// Do not mutate the shared predefined profile values in configv1.TLSProfiles.
+	profileCopy := *profile
+	if len(profileCopy.Groups) == 0 {
+		return &profileCopy, nil
 	}
 
-	// For custom profile, return the inline spec
-	if profile.Type == configv1.TLSProfileCustomType && profile.Custom != nil {
-		return &profile.Custom.TLSProfileSpec, nil
+	enabled, err := tlsGroupPreferencesEnabled(ctx, cl)
+	if err != nil {
+		log.FromContext(ctx).Error(err, "Unable to determine TLSGroupPreferences status; using Go TLS group defaults")
+		profileCopy.Groups = nil
+		return &profileCopy, nil
+	}
+	if !enabled {
+		profileCopy.Groups = nil
 	}
 
-	// Fallback to Intermediate if something unexpected
-	return configv1.TLSProfiles[configv1.TLSProfileIntermediateType], nil
+	return &profileCopy, nil
+}
+
+// DefaultTLSProfile returns the existing safe TLS fallback used when the
+// APIServer profile cannot be read. Groups remain unset to use Go defaults.
+func DefaultTLSProfile() *configv1.TLSProfileSpec {
+	return &configv1.TLSProfileSpec{
+		MinTLSVersion: configv1.VersionTLS12,
+		Ciphers: []string{
+			"TLS_AES_128_GCM_SHA256",
+			"TLS_AES_256_GCM_SHA384",
+			"TLS_CHACHA20_POLY1305_SHA256",
+			"ECDHE-ECDSA-AES128-GCM-SHA256",
+			"ECDHE-RSA-AES128-GCM-SHA256",
+			"ECDHE-ECDSA-AES256-GCM-SHA384",
+			"ECDHE-RSA-AES256-GCM-SHA384",
+			"ECDHE-ECDSA-CHACHA20-POLY1305",
+			"ECDHE-RSA-CHACHA20-POLY1305",
+			"DHE-RSA-AES128-GCM-SHA256",
+			"DHE-RSA-AES256-GCM-SHA384",
+		},
+	}
+}
+
+func profileWithoutGroups(profile *configv1.TLSProfileSpec) *configv1.TLSProfileSpec {
+	profileCopy := *profile
+	profileCopy.Groups = nil
+	return &profileCopy
+}
+
+func tlsGroupPreferencesEnabled(ctx context.Context, cl client.Client) (bool, error) {
+	clusterVersion := &configv1.ClusterVersion{}
+	if err := cl.Get(ctx, types.NamespacedName{Name: "version"}, clusterVersion); err != nil {
+		return false, fmt.Errorf("failed to get ClusterVersion for TLSGroupPreferences status: %w", err)
+	}
+	if len(clusterVersion.Status.History) == 0 || clusterVersion.Status.History[0].Version == "" {
+		return false, fmt.Errorf("ClusterVersion has no current version history for TLSGroupPreferences status")
+	}
+	currentVersion := clusterVersion.Status.History[0].Version
+
+	featureGate := &configv1.FeatureGate{}
+	if err := cl.Get(ctx, types.NamespacedName{Name: "cluster"}, featureGate); err != nil {
+		return false, fmt.Errorf("failed to get FeatureGate status for TLSGroupPreferences: %w", err)
+	}
+
+	for _, versionGates := range featureGate.Status.FeatureGates {
+		if versionGates.Version != currentVersion {
+			continue
+		}
+
+		enabled := containsFeatureGate(versionGates.Enabled, "TLSGroupPreferences")
+		disabled := containsFeatureGate(versionGates.Disabled, "TLSGroupPreferences")
+		if enabled == disabled {
+			return false, fmt.Errorf("TLSGroupPreferences status is unknown or conflicting for cluster version %s", currentVersion)
+		}
+		return enabled, nil
+	}
+
+	return false, fmt.Errorf("FeatureGate status has no entry for cluster version %s", currentVersion)
+}
+
+func containsFeatureGate(gates []configv1.FeatureGateAttributes, name configv1.FeatureGateName) bool {
+	for _, gate := range gates {
+		if gate.Name == name {
+			return true
+		}
+	}
+	return false
 }
 
 // ConvertCipherSuitesToIANA converts cipher suite names from OpenSSL format to IANA format.
@@ -685,6 +772,88 @@ func ConvertTLSVersion(version configv1.TLSProtocolVersion) uint16 {
 		// Default to TLS 1.2 for safety
 		return tls.VersionTLS12
 	}
+}
+
+// ConvertTLSGroups converts OpenShift TLS group names to crypto/tls CurveIDs.
+// Unknown groups are returned in unsupportedGroups and ignored when at least
+// one supported group remains. In FIPS mode, X25519 and X25519MLKEM768 are
+// filtered because they are not allowed by the Go FIPS TLS implementation or
+// the OpenShift TLS profile contract, respectively. An omitted group list
+// returns nil preferences so crypto/tls retains its defaults. A non-empty list
+// with no usable groups returns an error rather than reverting to those defaults.
+func ConvertTLSGroups(
+	groups []configv1.TLSGroup,
+	fipsMode bool,
+) (curvePreferences []tls.CurveID, unsupportedGroups, fipsFilteredGroups []configv1.TLSGroup, err error) {
+	if len(groups) == 0 {
+		return nil, nil, nil, nil
+	}
+
+	groupIDs := map[configv1.TLSGroup]tls.CurveID{
+		configv1.TLSGroupX25519:             tls.X25519,
+		configv1.TLSGroupSecP256r1:          tls.CurveP256,
+		configv1.TLSGroupSecP384r1:          tls.CurveP384,
+		configv1.TLSGroupSecP521r1:          tls.CurveP521,
+		configv1.TLSGroupX25519MLKEM768:     tls.X25519MLKEM768,
+		configv1.TLSGroupSecP256r1MLKEM768:  tls.SecP256r1MLKEM768,
+		configv1.TLSGroupSecP384r1MLKEM1024: tls.SecP384r1MLKEM1024,
+	}
+
+	for _, group := range groups {
+		curveID, supported := groupIDs[group]
+		if !supported {
+			unsupportedGroups = append(unsupportedGroups, group)
+			continue
+		}
+
+		// OpenShift's TLS profile API explicitly marks the X25519MLKEM768
+		// hybrid group as not FIPS-approved. The Go FIPS TLS policy also
+		// excludes plain X25519. Keep the other hybrid groups, which are in
+		// Go's allowed FIPS curve list.
+		if fipsMode && (group == configv1.TLSGroupX25519 || group == configv1.TLSGroupX25519MLKEM768) {
+			fipsFilteredGroups = append(fipsFilteredGroups, group)
+			continue
+		}
+
+		curvePreferences = append(curvePreferences, curveID)
+	}
+
+	if len(curvePreferences) == 0 {
+		return nil, unsupportedGroups, fipsFilteredGroups,
+			fmt.Errorf("configured TLS groups %v contain no supported groups (FIPS mode: %t)", groups, fipsMode)
+	}
+
+	return curvePreferences, unsupportedGroups, fipsFilteredGroups, nil
+}
+
+// WebhookTLSConfigOption converts an OpenShift TLS profile into a webhook TLS
+// option. The configured group list is an allowed set; Go applies its own
+// preference order. A nil group list leaves CurvePreferences unset.
+func WebhookTLSConfigOption(
+	profile *configv1.TLSProfileSpec,
+	fipsMode bool,
+) (option func(*tls.Config), curvePreferences []tls.CurveID, unsupportedGroups, fipsFilteredGroups []configv1.TLSGroup, err error) {
+	if profile == nil {
+		return nil, nil, nil, nil, fmt.Errorf("TLS profile is nil")
+	}
+
+	curvePreferences, unsupportedGroups, fipsFilteredGroups, err = ConvertTLSGroups(profile.Groups, fipsMode)
+	if err != nil {
+		return nil, nil, unsupportedGroups, fipsFilteredGroups, err
+	}
+
+	minTLSVersion := ConvertTLSVersion(profile.MinTLSVersion)
+	cipherSuites := ConvertCipherSuites(profile.Ciphers)
+	option = func(config *tls.Config) {
+		config.MinVersion = minTLSVersion
+		config.CurvePreferences = curvePreferences
+		// Only set CipherSuites for TLS <= 1.2; TLS 1.3 suites are managed by Go.
+		if minTLSVersion < tls.VersionTLS13 && len(cipherSuites) > 0 {
+			config.CipherSuites = cipherSuites
+		}
+	}
+
+	return option, curvePreferences, unsupportedGroups, fipsFilteredGroups, nil
 }
 
 // ConvertCipherSuites converts OpenShift cipher suite names (OpenSSL format) to crypto/tls uint16 constants.

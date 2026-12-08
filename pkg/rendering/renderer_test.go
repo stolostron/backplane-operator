@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	configv1 "github.com/openshift/api/config/v1"
 	backplane "github.com/stolostron/backplane-operator/api/v1"
 	"github.com/stolostron/backplane-operator/pkg/utils"
 	appsv1 "k8s.io/api/apps/v1"
@@ -1994,6 +1995,14 @@ func TestEnsureTLSProfileConfigMaps(t *testing.T) {
 					t.Errorf("ConfigMap in namespace %s has empty cipherSuites", ns)
 				}
 
+				groups, ok := cm.Data["groups"]
+				if !ok {
+					t.Errorf("ConfigMap in namespace %s missing groups key", ns)
+				}
+				if groups != "" {
+					t.Errorf("ConfigMap in namespace %s groups = %q, want empty Go-default value", ns, groups)
+				}
+
 				// Verify cipherSuites is comma-separated
 				cipherList := strings.Split(ciphers, ",")
 				if len(cipherList) == 0 {
@@ -2018,5 +2027,212 @@ func TestEnsureTLSProfileConfigMaps(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestBuildTLSProfileConfigMapData(t *testing.T) {
+	tests := []struct {
+		name       string
+		profile    *configv1.TLSProfileSpec
+		wantGroups string
+	}{
+		{
+			name:       "predefined profile groups are serialized as IANA names",
+			profile:    configv1.TLSProfiles[configv1.TLSProfileIntermediateType],
+			wantGroups: "X25519MLKEM768,X25519,secp256r1,secp384r1",
+		},
+		{
+			name: "custom groups preserve configured order",
+			profile: &configv1.TLSProfileSpec{
+				MinTLSVersion: configv1.VersionTLS12,
+				Ciphers:       []string{"ECDHE-RSA-AES128-GCM-SHA256"},
+				Groups: []configv1.TLSGroup{
+					configv1.TLSGroupSecP384r1,
+					configv1.TLSGroupX25519,
+				},
+			},
+			wantGroups: "secp384r1,X25519",
+		},
+		{
+			name: "omitted custom groups are represented by an empty key value",
+			profile: &configv1.TLSProfileSpec{
+				MinTLSVersion: configv1.VersionTLS12,
+				Ciphers:       []string{"ECDHE-RSA-AES128-GCM-SHA256"},
+			},
+			wantGroups: "",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			data, err := buildTLSProfileConfigMapData(tt.profile)
+			if err != nil {
+				t.Fatalf("buildTLSProfileConfigMapData() error = %v", err)
+			}
+			groups, ok := data["groups"]
+			if !ok {
+				t.Fatal("ConfigMap data is missing groups key")
+			}
+			if groups != tt.wantGroups {
+				t.Errorf("groups = %q, want %q", groups, tt.wantGroups)
+			}
+		})
+	}
+}
+
+func TestEnsureTLSProfileConfigMapsUpdatesGroups(t *testing.T) {
+	t.Setenv("UNIT_TEST", "true")
+	s := runtime.NewScheme()
+	if err := scheme.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add Kubernetes scheme: %v", err)
+	}
+	if err := backplane.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add backplane scheme: %v", err)
+	}
+
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce", UID: "test-uid-12345"},
+		Spec:       backplane.MultiClusterEngineSpec{TargetNamespace: "multicluster-engine"},
+	}
+	existingConfigMap := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "ocm-tls-profile", Namespace: "multicluster-engine"},
+		Data: map[string]string{
+			"minTLSVersion": "VersionTLS12",
+			"cipherSuites":  "TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256",
+			"groups":        "X25519,secp256r1",
+		},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+		mce,
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
+		existingConfigMap,
+	).Build()
+
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err != nil {
+		t.Fatalf("EnsureTLSProfileConfigMaps() error = %v", err)
+	}
+
+	updated := &corev1.ConfigMap{}
+	if err := cl.Get(context.Background(), types.NamespacedName{Name: "ocm-tls-profile", Namespace: "multicluster-engine"}, updated); err != nil {
+		t.Fatalf("failed to get updated ConfigMap: %v", err)
+	}
+	if groups, ok := updated.Data["groups"]; !ok || groups != "" {
+		t.Errorf("groups = %q (present %t), want an empty value for Go defaults", groups, ok)
+	}
+}
+
+func TestEnsureTLSProfileConfigMapsUsesEnabledProfileGroups(t *testing.T) {
+	t.Setenv("UNIT_TEST", "false")
+	originalDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(true)
+	t.Cleanup(func() { utils.SetDeployOnOCP(originalDeployOnOCP) })
+
+	s := runtime.NewScheme()
+	if err := scheme.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add Kubernetes scheme: %v", err)
+	}
+	if err := configv1.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add OpenShift config scheme: %v", err)
+	}
+	if err := backplane.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add backplane scheme: %v", err)
+	}
+
+	profileGroups := []configv1.TLSGroup{
+		configv1.TLSGroupX25519MLKEM768,
+		configv1.TLSGroupX25519,
+		configv1.TLSGroupSecP256r1,
+	}
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce", UID: "test-uid-12345"},
+		Spec:       backplane.MultiClusterEngineSpec{TargetNamespace: "multicluster-engine"},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+		mce,
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
+		&configv1.APIServer{
+			ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+			Spec: configv1.APIServerSpec{TLSSecurityProfile: &configv1.TLSSecurityProfile{
+				Type: configv1.TLSProfileCustomType,
+				Custom: &configv1.CustomTLSProfile{TLSProfileSpec: configv1.TLSProfileSpec{
+					MinTLSVersion: configv1.VersionTLS12,
+					Ciphers:       []string{"ECDHE-RSA-AES128-GCM-SHA256"},
+					Groups:        profileGroups,
+				}},
+			}},
+		},
+		&configv1.ClusterVersion{
+			ObjectMeta: metav1.ObjectMeta{Name: "version"},
+			Status: configv1.ClusterVersionStatus{
+				History: []configv1.UpdateHistory{{Version: "4.20.1"}},
+			},
+		},
+		&configv1.FeatureGate{
+			ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+			Status: configv1.FeatureGateStatus{
+				FeatureGates: []configv1.FeatureGateDetails{{
+					Version: "4.20.1",
+					Enabled: []configv1.FeatureGateAttributes{{Name: "TLSGroupPreferences"}},
+				}},
+			},
+		},
+	).Build()
+
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err != nil {
+		t.Fatalf("EnsureTLSProfileConfigMaps() error = %v", err)
+	}
+
+	configMap := &corev1.ConfigMap{}
+	if err := cl.Get(context.Background(), types.NamespacedName{Name: "ocm-tls-profile", Namespace: "multicluster-engine"}, configMap); err != nil {
+		t.Fatalf("failed to get profile ConfigMap: %v", err)
+	}
+	wantGroups := "X25519MLKEM768,X25519,secp256r1"
+	if got := configMap.Data["groups"]; got != wantGroups {
+		t.Errorf("groups = %q, want original IANA profile groups %q", got, wantGroups)
+	}
+}
+
+func TestEnsureTLSProfileConfigMapsProfileFailureUsesGoDefaults(t *testing.T) {
+	t.Setenv("UNIT_TEST", "false")
+	originalDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(true)
+	t.Cleanup(func() { utils.SetDeployOnOCP(originalDeployOnOCP) })
+
+	s := runtime.NewScheme()
+	if err := scheme.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add Kubernetes scheme: %v", err)
+	}
+	if err := configv1.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add OpenShift config scheme: %v", err)
+	}
+	if err := backplane.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add backplane scheme: %v", err)
+	}
+
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce", UID: "test-uid-12345"},
+		Spec:       backplane.MultiClusterEngineSpec{TargetNamespace: "multicluster-engine"},
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+		mce,
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
+	).Build()
+
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err != nil {
+		t.Fatalf("EnsureTLSProfileConfigMaps() error = %v", err)
+	}
+
+	configMap := &corev1.ConfigMap{}
+	if err := cl.Get(context.Background(), types.NamespacedName{Name: "ocm-tls-profile", Namespace: "multicluster-engine"}, configMap); err != nil {
+		t.Fatalf("failed to get fallback ConfigMap: %v", err)
+	}
+	if groups, ok := configMap.Data["groups"]; !ok || groups != "" {
+		t.Errorf("groups = %q (present %t), want an empty value for Go defaults", groups, ok)
+	}
+	if configMap.Data["minTLSVersion"] != string(configv1.VersionTLS12) {
+		t.Errorf("minTLSVersion = %q, want TLS 1.2 fallback", configMap.Data["minTLSVersion"])
+	}
+	if configMap.Data["cipherSuites"] == "" {
+		t.Error("fallback cipherSuites is empty")
 	}
 }

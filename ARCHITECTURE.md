@@ -59,9 +59,39 @@ A `StatusTracker` aggregates per-component `StatusReporter`s plus conditions to 
 
 Registers schemes for OCP, Hive, OLM, OCM, and Prometheus APIs; detects
 OpenShift and fetches the cluster's TLS security profile to configure the
-webhook server; detects OLM v0 vs v1; pre-applies all component CRDs from
-embedded templates (skipping CRDs marked to be ignored); wires the
-reconciler and, on non-OpenShift, the serving-cert controllers.
+webhook server's minimum TLS version, cipher suites, and supported groups.
+Groups are applied as an allowed set when configured; Go controls preference
+order. The operator retains APIServer groups only when the
+`TLSGroupPreferences` status is enabled for the current version in
+`ClusterVersion.status.history`. A disabled, unknown, or unreadable gate status
+leaves groups unset, as do custom profiles that omit groups; in each case Go's
+TLS defaults remain in effect. When the gate is enabled and no profile is
+selected, the Intermediate profile groups are used. Unknown groups are skipped,
+and a configured list with no usable groups fails startup. In FIPS mode, plain
+X25519 and the OpenShift API's non-FIPS-approved X25519MLKEM768 group are
+filtered; the remaining groups are evaluated against Go's FIPS TLS policy.
+
+During ClusterManager reconciliation, `pkg/rendering/renderer.go` writes
+`minTLSVersion`, `cipherSuites`, and comma-separated original IANA `groups` to
+the `ocm-tls-profile` ConfigMap. It publishes the profile list even if webhook
+FIPS filtering removes entries, so each consumer can apply its runtime policy.
+An omitted, unavailable, or disabled group list is written as `groups: ""` for
+consumers to interpret as defaults. If the APIServer profile cannot be read,
+the ConfigMap uses the existing TLS 1.2/cipher fallback and an empty groups
+value. The pinned `open-cluster-management.io/sdk-go v1.4.0` TLS ConfigMap
+parser currently consumes only the minimum version and cipher-suite keys; it
+does not yet apply the published `groups` key. The webhook reads its profile and
+gate status only at startup; changes require the existing operator
+rollout/restart behavior to take effect.
+
+OpenShift exposes the APIServer `groups` field only when the
+`TLSGroupPreferences` feature gate is enabled; the API field was introduced as
+[`Curves`](https://github.com/openshift/api/commit/e11c7699a894d2dd6d746af1e8bf876d0ca408e9)
+and later renamed to
+[`Groups`](https://github.com/openshift/api/commit/277d26dcb9b757752f49d6594053b58e1685e08b).
+Startup also detects OLM v0 vs v1; pre-applies all component CRDs from embedded
+templates (skipping CRDs marked to be ignored); and wires the reconciler and,
+on non-OpenShift, the serving-cert controllers.
 
 ### Reconcile loop (`controllers/backplaneconfig_controller.go`)
 

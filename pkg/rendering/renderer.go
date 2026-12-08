@@ -30,6 +30,7 @@ import (
 	loader "helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 
+	configv1 "github.com/openshift/api/config/v1"
 	v1 "github.com/stolostron/backplane-operator/api/v1"
 	"github.com/stolostron/backplane-operator/pkg/utils"
 	"helm.sh/helm/v3/pkg/engine"
@@ -595,7 +596,10 @@ func injectValuesOverrides(values *Values, backplaneConfig *v1.MultiClusterEngin
 
 // EnsureTLSProfileConfigMaps creates or updates the TLS profile ConfigMap in the specified namespaces.
 // It reads the TLS security profile from the OpenShift APIServer resource and populates the ConfigMap
-// with minTLSVersion and cipherSuites in each namespace.
+// with minTLSVersion, cipherSuites, and groups in each namespace. Groups are
+// written as comma-separated original IANA names; an omitted or unavailable
+// group list is represented by an empty value so consumers can retain their
+// TLS defaults.
 func EnsureTLSProfileConfigMaps(
 	ctx context.Context,
 	cl client.Client,
@@ -606,13 +610,13 @@ func EnsureTLSProfileConfigMaps(
 	// Get the TLS profile from the APIServer resource once
 	tlsProfile, err := utils.GetAPIServerTLSProfile(ctx, cl)
 	if err != nil {
-		return fmt.Errorf("failed to get APIServer TLS profile: %w", err)
+		log.FromContext(ctx).Error(err, "Failed to get APIServer TLS profile; using TLS fallback")
+		tlsProfile = utils.DefaultTLSProfile()
 	}
 
-	// Convert ciphers from OpenSSL format to IANA format once
-	ianaCiphers, err := utils.ConvertCipherSuitesToIANA(tlsProfile.Ciphers)
+	configMapData, err := buildTLSProfileConfigMapData(tlsProfile)
 	if err != nil {
-		return fmt.Errorf("failed to convert cipher suites to IANA format: %w", err)
+		return err
 	}
 
 	// Create or update ConfigMap in each namespace
@@ -628,10 +632,7 @@ func EnsureTLSProfileConfigMaps(
 
 		_, err = controllerutil.CreateOrUpdate(ctx, cl, configMap, func() error {
 			// Set the data
-			configMap.Data = map[string]string{
-				"minTLSVersion": string(tlsProfile.MinTLSVersion),
-				"cipherSuites":  strings.Join(ianaCiphers, ","),
-			}
+			configMap.Data = configMapData
 
 			// Set controller reference
 			if err := ctrl.SetControllerReference(mce, configMap, scheme); err != nil {
@@ -649,4 +650,23 @@ func EnsureTLSProfileConfigMaps(
 	}
 
 	return nil
+}
+
+func buildTLSProfileConfigMapData(tlsProfile *configv1.TLSProfileSpec) (map[string]string, error) {
+	// Convert ciphers from OpenSSL format to IANA format for upstream OCM consumers.
+	ianaCiphers, err := utils.ConvertCipherSuitesToIANA(tlsProfile.Ciphers)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert cipher suites to IANA format: %w", err)
+	}
+
+	groups := make([]string, 0, len(tlsProfile.Groups))
+	for _, group := range tlsProfile.Groups {
+		groups = append(groups, string(group))
+	}
+
+	return map[string]string{
+		"minTLSVersion": string(tlsProfile.MinTLSVersion),
+		"cipherSuites":  strings.Join(ianaCiphers, ","),
+		"groups":        strings.Join(groups, ","),
+	}, nil
 }
