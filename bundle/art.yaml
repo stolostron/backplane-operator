@@ -19,4 +19,4 @@ external-images:
   replace: "registry.redhat.io/rhel8/postgresql-12:latest"
 - name: assisted-service-el8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-service-el8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-service-8-rhel8@sha256:6de356242418c12089a15da7ab05978642d37af0ff8698a240acbe83151da0e7"
+  replace: "registry.redhat.io/multicluster-engine/assisted-service-8-rhel8@sha256:2afd45b842d4c9b57fb5641dd0ce5fcb5366fff89185816cb666ad93a8150035"
