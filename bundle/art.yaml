@@ -13,16 +13,16 @@ external-images:
   replace: "registry.redhat.io/rhel8/postgresql-12:latest"
 - name: assisted-service-el8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-service-el8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-service-8-rhel8@sha256:183b74424168021e71399c466255320ef5d010c98435b43b77b1284b301b2c02"
+  replace: "registry.redhat.io/multicluster-engine/assisted-service-8-rhel8@sha256:dae68f6fc8d126c5d11300dd03f0ac58dacf7a2ab17332997264cee4516c7859"
 - name: assisted-image-service-rhel8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-image-service-rhel8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-image-service-rhel8@sha256:b1437dabbc8dc64e5324fc7a9db6a729bc0e174ab06c70dbac98ab1ff92ed031"
+  replace: "registry.redhat.io/multicluster-engine/assisted-image-service-rhel8@sha256:febb1e075d13f5fbf75d69fdde3e102249ab2ebda6a773bf9c4260163639a264"
 - name: assisted-installer-rhel8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-installer-rhel8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-installer-rhel8@sha256:01dbec9483ed9c151c588b661d0d9a418364fcd92321d8cb2a63aec48810fc69"
+  replace: "registry.redhat.io/multicluster-engine/assisted-installer-rhel8@sha256:82740735b49f8ddd12d2fb9ddc72a3a59e2f12cb8bfecac0325e367749f89eba"
 - name: assisted-installer-agent-rhel8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-installer-agent-rhel8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-installer-agent-rhel8@sha256:e67039c7ec99dcd5881295a9b11ddb9231be1a3be63b39a9c7c3e9806704278e"
+  replace: "registry.redhat.io/multicluster-engine/assisted-installer-agent-rhel8@sha256:e13fd8e9e39b32243308ed0d2cfa4112f2f685f28e84bdb6d3fcbbdf950be8eb"
 - name: assisted-installer-controller-rhel8
   search: "image-registry.openshift-image-registry.svc:5000/multicluster-engine/assisted-installer-controller-rhel8:latest"
-  replace: "registry.redhat.io/multicluster-engine/assisted-installer-controller-rhel8@sha256:f655beda0ac1f4b8730aa415050f15de9432e6c77c4fe016516aa3bfe2703575"
+  replace: "registry.redhat.io/multicluster-engine/assisted-installer-controller-rhel8@sha256:aa2757b0c17dcf3773d90cb9dafe5ae41738c78afa911c0f74a93c6c7fef4d82"
