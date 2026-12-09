@@ -36,13 +36,17 @@ for the current ClusterVersion history version explicitly lists
 | Gate enabled, no profile selected | Intermediate profile groups | Intermediate profile group names |
 | Custom profile omits groups | Go defaults | Empty string |
 | Gate disabled | Go defaults | Empty string |
-| Gate status unknown, unreadable, or missing a matching version | Go defaults; log the reason | Empty string |
-| APIServer profile unreadable | Existing TLS 1.2/cipher fallback and Go defaults | Same fallback and empty string |
+| Gate status definitively unknown or missing a matching version | Selected profile TLS settings; Go defaults for groups | Selected profile TLS settings; empty string |
+| Transient ClusterVersion or FeatureGate read error | Selected profile TLS settings; Go defaults for groups; log the error | Existing ConfigMap is preserved; a missing ConfigMap receives fallback data |
+| APIServer profile unreadable | Existing TLS 1.2/cipher fallback and Go defaults | Existing ConfigMap is preserved; a missing ConfigMap receives fallback data |
 
-Unknown or unreadable gate status does not discard the profile's minimum TLS
-version or cipher suites. The APIServer profile read failure retains the
-existing TLS 1.2/cipher fallback. Non-OpenShift and unit-test profile resolution
-uses Intermediate TLS version/ciphers with Go's default groups.
+Definitively unknown gate status (including a missing FeatureGate resource, no
+matching version, or conflicting/unspecified status) does not discard the
+profile's minimum TLS version or cipher suites. Non-NotFound read errors are
+returned so reconciliation retries; startup keeps the resolved profile's TLS
+version/ciphers and leaves groups unset while continuing with Go defaults.
+Non-OpenShift and unit-test profile resolution uses Intermediate TLS
+version/ciphers with Go's default groups.
 
 ### Webhook group configuration
 
@@ -77,10 +81,19 @@ group preferences until SDK consumer support is available.
 ## Failure handling
 
 - APIServer read failures are logged. The webhook and ConfigMap use the
-  existing TLS 1.2/cipher fallback with groups unset.
-- ClusterVersion or FeatureGate read failures, absent version matches, and
-  conflicting/unspecified gate status are logged and treated as unknown; group
-  preferences are omitted while profile TLS version/ciphers are retained.
+  existing TLS 1.2/cipher fallback with groups unset. Reconciliation preserves
+  existing ConfigMaps; if one is missing, it creates a fallback with TLS 1.2,
+  groups unset, and no finite-field DHE cipher suites, then returns the read
+  error to trigger a retry. The webhook's existing fallback cipher list is
+  retained.
+- Transient ClusterVersion or FeatureGate read errors leave groups unset and
+  return an error for reconciliation retry. Existing ConfigMaps are preserved;
+  a missing ConfigMap is created from the resolved profile with groups unset.
+  A ConfigMap created concurrently is preserved rather than overwritten.
+- Missing ClusterVersion/FeatureGate resources, absent version matches, and
+  conflicting/unspecified gate status are treated as definitively unknown:
+  group preferences are omitted while the profile TLS version/ciphers are
+  retained, without a read-error retry.
 - A configured group list that converts to no usable webhook groups returns an
   error and prevents webhook startup.
 - ConfigMap cipher conversion errors are returned to reconciliation.
@@ -88,7 +101,8 @@ group preferences until SDK consumer support is available.
 ## Acceptance checks
 
 - Unit tests cover predefined/custom profile selection, enabled/disabled/
-  unknown gate states, fallback behavior, FIPS filtering, and ConfigMap updates.
+  unknown gate states, transient read errors, fallback behavior, FIPS filtering,
+  ConfigMap preservation, and ConfigMap updates.
 - TLS handshake tests verify that a shared configured group succeeds and
   disjoint configured groups fail negotiation.
 - On a non-production cluster with `TLSGroupPreferences` enabled, verify the

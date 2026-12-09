@@ -660,13 +660,16 @@ func GetAPIServerTLSProfile(ctx context.Context, cl client.Client) (*configv1.TL
 		return &profileCopy, nil
 	}
 
-	enabled, err := tlsGroupPreferencesEnabled(ctx, cl)
+	enabled, known, err := tlsGroupPreferencesEnabled(ctx, cl)
 	if err != nil {
-		log.FromContext(ctx).Error(err, "Unable to determine TLSGroupPreferences status; using Go TLS group defaults")
+		log.FromContext(ctx).Error(err, "Unable to read TLSGroupPreferences status; using Go TLS group defaults")
 		profileCopy.Groups = nil
-		return &profileCopy, nil
+		return &profileCopy, fmt.Errorf("failed to read TLSGroupPreferences status: %w", err)
 	}
-	if !enabled {
+	if !known {
+		log.FromContext(ctx).Info("TLSGroupPreferences status is unavailable for current cluster version; using Go TLS group defaults")
+		profileCopy.Groups = nil
+	} else if !enabled {
 		profileCopy.Groups = nil
 	}
 
@@ -676,6 +679,18 @@ func GetAPIServerTLSProfile(ctx context.Context, cl client.Client) (*configv1.TL
 // DefaultTLSProfile returns the existing safe TLS fallback used when the
 // APIServer profile cannot be read. Groups remain unset to use Go defaults.
 func DefaultTLSProfile() *configv1.TLSProfileSpec {
+	profile := DefaultTLSProfileForConfigMap()
+	profile.Ciphers = append(profile.Ciphers,
+		"DHE-RSA-AES128-GCM-SHA256",
+		"DHE-RSA-AES256-GCM-SHA384",
+	)
+	return profile
+}
+
+// DefaultTLSProfileForConfigMap returns the TLS fallback for a ConfigMap that
+// must be created before the APIServer profile is readable. It omits DHE
+// cipher suites, which RFC 10015 prohibits for TLS 1.2.
+func DefaultTLSProfileForConfigMap() *configv1.TLSProfileSpec {
 	return &configv1.TLSProfileSpec{
 		MinTLSVersion: configv1.VersionTLS12,
 		Ciphers: []string{
@@ -688,8 +703,6 @@ func DefaultTLSProfile() *configv1.TLSProfileSpec {
 			"ECDHE-RSA-AES256-GCM-SHA384",
 			"ECDHE-ECDSA-CHACHA20-POLY1305",
 			"ECDHE-RSA-CHACHA20-POLY1305",
-			"DHE-RSA-AES128-GCM-SHA256",
-			"DHE-RSA-AES256-GCM-SHA384",
 		},
 	}
 }
@@ -700,19 +713,25 @@ func profileWithoutGroups(profile *configv1.TLSProfileSpec) *configv1.TLSProfile
 	return &profileCopy
 }
 
-func tlsGroupPreferencesEnabled(ctx context.Context, cl client.Client) (bool, error) {
+func tlsGroupPreferencesEnabled(ctx context.Context, cl client.Client) (enabled, known bool, err error) {
 	clusterVersion := &configv1.ClusterVersion{}
 	if err := cl.Get(ctx, types.NamespacedName{Name: "version"}, clusterVersion); err != nil {
-		return false, fmt.Errorf("failed to get ClusterVersion for TLSGroupPreferences status: %w", err)
+		if errors.IsNotFound(err) {
+			return false, false, nil
+		}
+		return false, false, fmt.Errorf("failed to get ClusterVersion for TLSGroupPreferences status: %w", err)
 	}
 	if len(clusterVersion.Status.History) == 0 || clusterVersion.Status.History[0].Version == "" {
-		return false, fmt.Errorf("ClusterVersion has no current version history for TLSGroupPreferences status")
+		return false, false, nil
 	}
 	currentVersion := clusterVersion.Status.History[0].Version
 
 	featureGate := &configv1.FeatureGate{}
 	if err := cl.Get(ctx, types.NamespacedName{Name: "cluster"}, featureGate); err != nil {
-		return false, fmt.Errorf("failed to get FeatureGate status for TLSGroupPreferences: %w", err)
+		if errors.IsNotFound(err) {
+			return false, false, nil
+		}
+		return false, false, fmt.Errorf("failed to get FeatureGate status for TLSGroupPreferences: %w", err)
 	}
 
 	for _, versionGates := range featureGate.Status.FeatureGates {
@@ -723,12 +742,12 @@ func tlsGroupPreferencesEnabled(ctx context.Context, cl client.Client) (bool, er
 		enabled := containsFeatureGate(versionGates.Enabled, "TLSGroupPreferences")
 		disabled := containsFeatureGate(versionGates.Disabled, "TLSGroupPreferences")
 		if enabled == disabled {
-			return false, fmt.Errorf("TLSGroupPreferences status is unknown or conflicting for cluster version %s", currentVersion)
+			return false, false, nil
 		}
-		return enabled, nil
+		return enabled, true, nil
 	}
 
-	return false, fmt.Errorf("FeatureGate status has no entry for cluster version %s", currentVersion)
+	return false, false, nil
 }
 
 func containsFeatureGate(gates []configv1.FeatureGateAttributes, name configv1.FeatureGateName) bool {

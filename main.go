@@ -232,10 +232,15 @@ func main() {
 	// Get TLS configuration from OpenShift APIServer profile
 	tlsProfile, err := utils.GetAPIServerTLSProfile(ctx, uncachedClient)
 	if err != nil {
-		setupLog.Error(err, "unable to get APIServer TLS profile, using default TLS 1.2")
-		// Preserve the existing TLS version and cipher fallback while leaving
-		// groups unset so crypto/tls uses its defaults.
-		tlsProfile = utils.DefaultTLSProfile()
+		if tlsProfile == nil {
+			setupLog.Error(err, "unable to get APIServer TLS profile, using default TLS 1.2")
+			// Preserve the existing TLS version and cipher fallback while leaving
+			// groups unset so crypto/tls uses its defaults.
+			tlsProfile = utils.DefaultTLSProfile()
+		} else {
+			setupLog.Error(err, "unable to read TLSGroupPreferences status; retaining profile TLS version and ciphers with Go group defaults")
+			tlsProfile.Groups = nil
+		}
 	}
 
 	fipsMode := fips140.Enabled()

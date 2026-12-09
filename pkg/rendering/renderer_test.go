@@ -2218,8 +2218,8 @@ func TestEnsureTLSProfileConfigMapsProfileFailureUsesGoDefaults(t *testing.T) {
 		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
 	).Build()
 
-	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err != nil {
-		t.Fatalf("EnsureTLSProfileConfigMaps() error = %v", err)
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err == nil {
+		t.Fatal("EnsureTLSProfileConfigMaps() error = nil, want a retryable profile read error")
 	}
 
 	configMap := &corev1.ConfigMap{}
@@ -2235,4 +2235,145 @@ func TestEnsureTLSProfileConfigMapsProfileFailureUsesGoDefaults(t *testing.T) {
 	if configMap.Data["cipherSuites"] == "" {
 		t.Error("fallback cipherSuites is empty")
 	}
+	if strings.Contains(configMap.Data["cipherSuites"], "TLS_DHE_RSA") {
+		t.Errorf("fallback cipherSuites includes prohibited DHE suites: %q", configMap.Data["cipherSuites"])
+	}
+}
+
+func TestEnsureTLSProfileConfigMapsPreservesExistingDataOnProfileFailure(t *testing.T) {
+	t.Setenv("UNIT_TEST", "false")
+	originalDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(true)
+	t.Cleanup(func() { utils.SetDeployOnOCP(originalDeployOnOCP) })
+
+	s := runtime.NewScheme()
+	if err := scheme.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add Kubernetes scheme: %v", err)
+	}
+	if err := configv1.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add OpenShift config scheme: %v", err)
+	}
+	if err := backplane.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add backplane scheme: %v", err)
+	}
+
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce", UID: "test-uid-12345"},
+		Spec:       backplane.MultiClusterEngineSpec{TargetNamespace: "multicluster-engine"},
+	}
+	wantData := map[string]string{
+		"minTLSVersion": "VersionTLS13",
+		"cipherSuites":  "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+		"groups":        "secp384r1",
+	}
+	configMap := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "ocm-tls-profile", Namespace: "multicluster-engine"},
+		Data:       map[string]string{},
+	}
+	for key, value := range wantData {
+		configMap.Data[key] = value
+	}
+	cl := fake.NewClientBuilder().WithScheme(s).WithObjects(
+		mce,
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
+		configMap,
+	).Build()
+
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err == nil {
+		t.Fatal("EnsureTLSProfileConfigMaps() error = nil, want a retryable profile read error")
+	}
+
+	got := &corev1.ConfigMap{}
+	if err := cl.Get(context.Background(), types.NamespacedName{Name: "ocm-tls-profile", Namespace: "multicluster-engine"}, got); err != nil {
+		t.Fatalf("failed to get preserved ConfigMap: %v", err)
+	}
+	if !reflect.DeepEqual(got.Data, wantData) {
+		t.Errorf("ConfigMap data = %#v, want unchanged data %#v", got.Data, wantData)
+	}
+}
+
+func TestEnsureTLSProfileConfigMapsPreservesExistingDataOnFeatureGateReadFailure(t *testing.T) {
+	t.Setenv("UNIT_TEST", "false")
+	originalDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(true)
+	t.Cleanup(func() { utils.SetDeployOnOCP(originalDeployOnOCP) })
+
+	s := runtime.NewScheme()
+	if err := scheme.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add Kubernetes scheme: %v", err)
+	}
+	if err := configv1.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add OpenShift config scheme: %v", err)
+	}
+	if err := backplane.AddToScheme(s); err != nil {
+		t.Fatalf("failed to add backplane scheme: %v", err)
+	}
+
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce", UID: "test-uid-12345"},
+		Spec:       backplane.MultiClusterEngineSpec{TargetNamespace: "multicluster-engine"},
+	}
+	wantData := map[string]string{
+		"minTLSVersion": "VersionTLS13",
+		"cipherSuites":  "TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384",
+		"groups":        "secp384r1",
+	}
+	configMap := &corev1.ConfigMap{
+		ObjectMeta: metav1.ObjectMeta{Name: "ocm-tls-profile", Namespace: "multicluster-engine"},
+		Data:       map[string]string{},
+	}
+	for key, value := range wantData {
+		configMap.Data[key] = value
+	}
+	fakeClient := fake.NewClientBuilder().WithScheme(s).WithObjects(
+		mce,
+		&corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "multicluster-engine"}},
+		&configv1.APIServer{
+			ObjectMeta: metav1.ObjectMeta{Name: "cluster"},
+			Spec: configv1.APIServerSpec{TLSSecurityProfile: &configv1.TLSSecurityProfile{
+				Type: configv1.TLSProfileCustomType,
+				Custom: &configv1.CustomTLSProfile{TLSProfileSpec: configv1.TLSProfileSpec{
+					MinTLSVersion: configv1.VersionTLS13,
+					Ciphers:       []string{"ECDHE-ECDSA-AES256-GCM-SHA384"},
+					Groups:        []configv1.TLSGroup{configv1.TLSGroupSecP384r1},
+				}},
+			}},
+		},
+		&configv1.ClusterVersion{
+			ObjectMeta: metav1.ObjectMeta{Name: "version"},
+			Status: configv1.ClusterVersionStatus{
+				History: []configv1.UpdateHistory{{Version: "4.20.1"}},
+			},
+		},
+		configMap,
+	).Build()
+	cl := featureGateReadErrorClient{Client: fakeClient}
+
+	if err := EnsureTLSProfileConfigMaps(context.Background(), cl, mce, []string{"multicluster-engine"}, s); err == nil {
+		t.Fatal("EnsureTLSProfileConfigMaps() error = nil, want a retryable feature gate read error")
+	}
+
+	got := &corev1.ConfigMap{}
+	if err := fakeClient.Get(context.Background(), types.NamespacedName{Name: "ocm-tls-profile", Namespace: "multicluster-engine"}, got); err != nil {
+		t.Fatalf("failed to get preserved ConfigMap: %v", err)
+	}
+	if !reflect.DeepEqual(got.Data, wantData) {
+		t.Errorf("ConfigMap data = %#v, want unchanged data %#v", got.Data, wantData)
+	}
+}
+
+type featureGateReadErrorClient struct {
+	client.Client
+}
+
+func (c featureGateReadErrorClient) Get(
+	ctx context.Context,
+	key types.NamespacedName,
+	obj client.Object,
+	opts ...client.GetOption,
+) error {
+	if _, ok := obj.(*configv1.FeatureGate); ok {
+		return fmt.Errorf("temporary FeatureGate read failure")
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
 }

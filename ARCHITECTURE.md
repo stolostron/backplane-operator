@@ -63,8 +63,10 @@ webhook server's minimum TLS version, cipher suites, and, when enabled for the
 current OpenShift version, supported groups. During ClusterManager
 reconciliation, `pkg/rendering/renderer.go` publishes the profile in the
 `ocm-tls-profile` ConfigMap, including original IANA group names. The webhook
-reads profile and gate status at startup; detailed fallback, FIPS, and
-ConfigMap-consumer behavior is documented in the
+reads profile and gate status at startup. Transient gate-read failures keep
+profile TLS settings but use Go's default groups; reconciliation preserves
+existing TLS ConfigMaps and retries. Missing ConfigMaps receive a fallback.
+Detailed fallback, FIPS, and ConfigMap-consumer behavior is documented in the
 [TLS profile integration spec](docs/specs/SPEC_TLS_PROFILE.md).
 
 Startup also detects OLM v0 vs v1; pre-applies all component CRDs from embedded

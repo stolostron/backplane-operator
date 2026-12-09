@@ -5,6 +5,7 @@ package utils
 import (
 	"context"
 	"crypto/tls"
+	"fmt"
 	"os"
 	"strings"
 	"testing"
@@ -14,6 +15,7 @@ import (
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/kubernetes/fake"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 	controllerfake "sigs.k8s.io/controller-runtime/pkg/client/fake"
@@ -1317,6 +1319,36 @@ func TestGetAPIServerTLSProfileTLSGroupPreferencesGate(t *testing.T) {
 	}
 }
 
+func TestGetAPIServerTLSProfileTransientFeatureGateError(t *testing.T) {
+	t.Setenv(UnitTestEnvVar, "false")
+	originalDeployOnOCP := DeployOnOCP()
+	SetDeployOnOCP(true)
+	t.Cleanup(func() { SetDeployOnOCP(originalDeployOnOCP) })
+
+	intermediate := configv1.TLSProfiles[configv1.TLSProfileIntermediateType]
+	cl := tlsProfileTestClient(t,
+		&configv1.TLSSecurityProfile{Type: configv1.TLSProfileIntermediateType},
+		"4.20.1", true, false, false, false)
+	cl = tlsFeatureGateReadErrorClient{Client: cl}
+
+	got, err := GetAPIServerTLSProfile(context.Background(), cl)
+	if err == nil {
+		t.Fatal("GetAPIServerTLSProfile() error = nil, want transient FeatureGate read error")
+	}
+	if got == nil {
+		t.Fatal("GetAPIServerTLSProfile() returned nil profile with a FeatureGate read error")
+	}
+	if len(got.Groups) != 0 {
+		t.Errorf("groups = %v, want Go defaults after transient gate read failure", got.Groups)
+	}
+	if got.MinTLSVersion != intermediate.MinTLSVersion {
+		t.Errorf("minTLSVersion = %q, want %q", got.MinTLSVersion, intermediate.MinTLSVersion)
+	}
+	if len(got.Ciphers) != len(intermediate.Ciphers) {
+		t.Errorf("ciphers = %v, want Intermediate profile ciphers", got.Ciphers)
+	}
+}
+
 func tlsProfileTestClient(
 	t *testing.T,
 	profile *configv1.TLSSecurityProfile,
@@ -1361,6 +1393,22 @@ func tlsProfileTestClient(
 	}
 
 	return controllerfake.NewClientBuilder().WithScheme(s).WithObjects(objects...).Build()
+}
+
+type tlsFeatureGateReadErrorClient struct {
+	ctrlclient.Client
+}
+
+func (c tlsFeatureGateReadErrorClient) Get(
+	ctx context.Context,
+	key types.NamespacedName,
+	obj ctrlclient.Object,
+	opts ...ctrlclient.GetOption,
+) error {
+	if _, ok := obj.(*configv1.FeatureGate); ok {
+		return fmt.Errorf("temporary FeatureGate read failure")
+	}
+	return c.Client.Get(ctx, key, obj, opts...)
 }
 
 func TestConvertTLSVersion(t *testing.T) {
