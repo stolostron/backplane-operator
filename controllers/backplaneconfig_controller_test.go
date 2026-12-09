@@ -2094,6 +2094,45 @@ func Test_ensureNoAllInternalEngineComponents(t *testing.T) {
 	}
 }
 
+// Test_ensureNoAllInternalEngineComponents_CertManagerAddonPreview is a focused regression
+// test for the cert-manager-addon-preview InternalEngineComponent being left behind on MCE
+// deletion: ensureNoAllInternalEngineComponents must include it in its hard-coded component
+// list (it has no owner reference, so it is never garbage-collected otherwise).
+func Test_ensureNoAllInternalEngineComponents_CertManagerAddonPreview(t *testing.T) {
+	testScheme := runtime.NewScheme()
+	corev1.AddToScheme(testScheme)
+	backplanev1.AddToScheme(testScheme)
+
+	mce := &backplanev1.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce"},
+		Spec: backplanev1.MultiClusterEngineSpec{
+			TargetNamespace: "test-ns",
+		},
+	}
+
+	iec := &backplanev1.InternalEngineComponent{
+		ObjectMeta: metav1.ObjectMeta{
+			Name:      backplanev1.CertManagerAddonPreview,
+			Namespace: "test-ns",
+		},
+	}
+
+	cl := fake.NewClientBuilder().WithScheme(testScheme).WithObjects(iec).Build()
+	r := &MultiClusterEngineReconciler{Client: cl, Scheme: testScheme}
+
+	if _, err := r.ensureNoAllInternalEngineComponents(context.Background(), mce); err != nil {
+		t.Fatalf("ensureNoAllInternalEngineComponents() returned error: %v", err)
+	}
+
+	got := &backplanev1.InternalEngineComponent{}
+	err := cl.Get(context.Background(), types.NamespacedName{
+		Name: backplanev1.CertManagerAddonPreview, Namespace: "test-ns",
+	}, got)
+	if !errors.IsNotFound(err) {
+		t.Errorf("expected cert-manager-addon-preview InternalEngineComponent to be deleted, got: %v", err)
+	}
+}
+
 func Test_finalizeBackplaneConfig(t *testing.T) {
 	tests := []struct {
 		name  string

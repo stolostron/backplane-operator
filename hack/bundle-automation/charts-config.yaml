@@ -2,7 +2,9 @@ mce-release-version: '5.1'
 components:
   - repo_name: "cert-manager-addon"
     github_ref: "https://github.com/stolostron/cert-manager-addon.git"
-    branch: "backplane-5.1"
+    # NOTE: backplane-5.1 does not exist yet in stolostron/cert-manager-addon (only main);
+    # switch this back to "backplane-5.1" once that release branch is cut, and regenerate.
+    branch: "main"
     charts:
       - name: "cert-manager-addon"
         chart-path: "charts/cert-manager-addon"
