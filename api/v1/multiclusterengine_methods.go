@@ -21,6 +21,7 @@ package v1
 const (
 	// Component names
 	AssistedService                  = "assisted-service"
+	CertManagerAddonPreview          = "cert-manager-addon-preview"
 	ClusterAPI                       = "cluster-api"
 	ClusterAPIPreview                = "cluster-api-preview"
 	ClusterAPIProviderAWS            = "cluster-api-provider-aws"
@@ -75,6 +76,7 @@ const (
 // AllComponents is a slice containing all valid component names
 var AllComponents = []string{
 	AssistedService,
+	CertManagerAddonPreview,
 	ClusterAPI,
 	ClusterAPIPreview,
 	ClusterAPIProviderAWS,
@@ -107,6 +109,7 @@ var AllComponents = []string{
 // MCEComponents is a slice containing component names specific to the "MCE" category.
 var MCEComponents = []string{
 	AssistedService,
+	CertManagerAddonPreview,
 	ClusterAPI,
 	ClusterAPIProviderAWS,
 	// ClusterAPIProviderAzure, Uncomment until stable release is available
@@ -133,6 +136,7 @@ PreviewComponents is a list of all MCE component names that represent preview (t
 These components are candidates for pruning when the stable version replaces them.
 */
 var PreviewComponents = []string{
+	// CertManagerAddonPreview, // Uncomment when stable release is available
 	ClusterAPIPreview,
 	ClusterAPIProviderAWSPreview,
 	// ClusterAPIProviderAzurePreview, // Uncomment when stable release is available
@@ -148,6 +152,7 @@ PreviewToStable maps each preview component to its corresponding stable replacem
 This mapping is used to enable the stable component when the preview version is pruned.
 */
 var PreviewToStable = map[string]string{
+	// CertManagerAddonPreview: CertManagerAddon, // Uncomment once a GA "cert-manager-addon" component exists
 	ClusterAPIPreview:            ClusterAPI,            // Upgraded in ACM 2.14 / MCE 2.9
 	ClusterAPIProviderAWSPreview: ClusterAPIProviderAWS, // Upgraded in ACM 2.14 / MCE 2.9
 	// ClusterAPIProviderAzurePreview:   ClusterAPIProviderAzure,   // Upgraded in ACM 2.16 / MCE 2.11
