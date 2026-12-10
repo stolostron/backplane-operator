@@ -22,6 +22,7 @@ package main
 
 import (
 	"context"
+	"crypto/fips140"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -231,42 +232,35 @@ func main() {
 	// Get TLS configuration from OpenShift APIServer profile
 	tlsProfile, err := utils.GetAPIServerTLSProfile(ctx, uncachedClient)
 	if err != nil {
-		setupLog.Error(err, "unable to get APIServer TLS profile, using default TLS 1.2")
-		// Continue with default if we can't get the profile
-		// Use Intermediate profile ciphers as secure default for TLS 1.2
-		tlsProfile = &configv1.TLSProfileSpec{
-			MinTLSVersion: configv1.VersionTLS12,
-			Ciphers: []string{
-				"TLS_AES_128_GCM_SHA256",
-				"TLS_AES_256_GCM_SHA384",
-				"TLS_CHACHA20_POLY1305_SHA256",
-				"ECDHE-ECDSA-AES128-GCM-SHA256",
-				"ECDHE-RSA-AES128-GCM-SHA256",
-				"ECDHE-ECDSA-AES256-GCM-SHA384",
-				"ECDHE-RSA-AES256-GCM-SHA384",
-				"ECDHE-ECDSA-CHACHA20-POLY1305",
-				"ECDHE-RSA-CHACHA20-POLY1305",
-				"DHE-RSA-AES128-GCM-SHA256",
-				"DHE-RSA-AES256-GCM-SHA384",
-			},
+		if tlsProfile == nil {
+			setupLog.Error(err, "unable to get APIServer TLS profile, using default TLS 1.2")
+			// Preserve the existing TLS version and cipher fallback while leaving
+			// groups unset so crypto/tls uses its defaults.
+			tlsProfile = utils.DefaultTLSProfile()
+		} else {
+			setupLog.Error(err, "unable to read TLSGroupPreferences status; retaining profile TLS version and ciphers with Go group defaults")
+			tlsProfile.Groups = nil
 		}
 	}
 
-	minTLSVersion := utils.ConvertTLSVersion(tlsProfile.MinTLSVersion)
-	cipherSuites := utils.ConvertCipherSuites(tlsProfile.Ciphers)
-	setupLog.Info("Configuring webhook server TLS", "minTLSVersion", tlsProfile.MinTLSVersion, "numericValue", minTLSVersion, "cipherCount", len(cipherSuites))
+	fipsMode := fips140.Enabled()
+	tlsConfigOption, curvePreferences, unsupportedGroups, fipsFilteredGroups, err := utils.WebhookTLSConfigOption(tlsProfile, fipsMode)
+	if err != nil {
+		setupLog.Error(err, "unable to configure webhook TLS groups")
+		os.Exit(1)
+	}
+	if len(unsupportedGroups) > 0 {
+		setupLog.Info("Ignoring unsupported TLS groups", "groups", unsupportedGroups)
+	}
+	if len(fipsFilteredGroups) > 0 {
+		setupLog.Info("Ignoring TLS groups not allowed in FIPS mode", "groups", fipsFilteredGroups)
+	}
+	setupLog.Info("Configuring webhook server TLS", "minTLSVersion", tlsProfile.MinTLSVersion, "numericValue", utils.ConvertTLSVersion(tlsProfile.MinTLSVersion), "cipherCount", len(utils.ConvertCipherSuites(tlsProfile.Ciphers)), "groupCount", len(curvePreferences), "fipsMode", fipsMode)
 
 	// Configure webhook server with dynamic TLS settings from OpenShift
 	mgrOptions.WebhookServer = webhook.NewServer(webhook.Options{
-		Port: 9443,
-		TLSOpts: []func(*tls.Config){func(config *tls.Config) {
-			config.MinVersion = minTLSVersion
-			// Only set CipherSuites for TLS ≤ 1.2
-			// TLS 1.3 cipher suites are managed automatically by Go
-			if minTLSVersion < tls.VersionTLS13 && len(cipherSuites) > 0 {
-				config.CipherSuites = cipherSuites
-			}
-		}},
+		Port:    9443,
+		TLSOpts: []func(*tls.Config){tlsConfigOption},
 	})
 
 	setupLog.Info("Disabling Operator Client Cache for high-memory resources")

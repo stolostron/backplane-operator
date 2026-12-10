@@ -30,10 +30,12 @@ import (
 	loader "helm.sh/helm/v3/pkg/chart/loader"
 	"helm.sh/helm/v3/pkg/chartutil"
 
+	configv1 "github.com/openshift/api/config/v1"
 	v1 "github.com/stolostron/backplane-operator/api/v1"
 	"github.com/stolostron/backplane-operator/pkg/utils"
 	"helm.sh/helm/v3/pkg/engine"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
@@ -595,7 +597,10 @@ func injectValuesOverrides(values *Values, backplaneConfig *v1.MultiClusterEngin
 
 // EnsureTLSProfileConfigMaps creates or updates the TLS profile ConfigMap in the specified namespaces.
 // It reads the TLS security profile from the OpenShift APIServer resource and populates the ConfigMap
-// with minTLSVersion and cipherSuites in each namespace.
+// with minTLSVersion, cipherSuites, and groups in each namespace. Groups are
+// written as comma-separated original IANA names; an omitted or unavailable
+// group list is represented by an empty value so consumers can retain their
+// TLS defaults.
 func EnsureTLSProfileConfigMaps(
 	ctx context.Context,
 	cl client.Client,
@@ -606,13 +611,24 @@ func EnsureTLSProfileConfigMaps(
 	// Get the TLS profile from the APIServer resource once
 	tlsProfile, err := utils.GetAPIServerTLSProfile(ctx, cl)
 	if err != nil {
-		return fmt.Errorf("failed to get APIServer TLS profile: %w", err)
+		log.FromContext(ctx).Error(err, "Failed to resolve APIServer TLS profile; preserving existing TLS ConfigMaps")
+		fallbackProfile := tlsProfile
+		if fallbackProfile == nil {
+			fallbackProfile = utils.DefaultTLSProfileForConfigMap()
+		}
+		fallbackData, buildErr := buildTLSProfileConfigMapData(fallbackProfile)
+		if buildErr != nil {
+			return buildErr
+		}
+		if err := createTLSProfileConfigMapsIfMissing(ctx, cl, mce, namespaces, scheme, fallbackData); err != nil {
+			return fmt.Errorf("failed to create missing TLS profile ConfigMaps after profile resolution failed: %w", err)
+		}
+		return fmt.Errorf("failed to resolve APIServer TLS profile: %w", err)
 	}
 
-	// Convert ciphers from OpenSSL format to IANA format once
-	ianaCiphers, err := utils.ConvertCipherSuitesToIANA(tlsProfile.Ciphers)
+	configMapData, err := buildTLSProfileConfigMapData(tlsProfile)
 	if err != nil {
-		return fmt.Errorf("failed to convert cipher suites to IANA format: %w", err)
+		return err
 	}
 
 	// Create or update ConfigMap in each namespace
@@ -628,10 +644,7 @@ func EnsureTLSProfileConfigMaps(
 
 		_, err = controllerutil.CreateOrUpdate(ctx, cl, configMap, func() error {
 			// Set the data
-			configMap.Data = map[string]string{
-				"minTLSVersion": string(tlsProfile.MinTLSVersion),
-				"cipherSuites":  strings.Join(ianaCiphers, ","),
-			}
+			configMap.Data = configMapData
 
 			// Set controller reference
 			if err := ctrl.SetControllerReference(mce, configMap, scheme); err != nil {
@@ -649,4 +662,70 @@ func EnsureTLSProfileConfigMaps(
 	}
 
 	return nil
+}
+
+// createTLSProfileConfigMapsIfMissing publishes a fallback only for namespaces
+// that do not yet have a TLS profile ConfigMap. Existing data is never changed
+// on a profile read error, and Create handles races without overwriting a
+// ConfigMap created by another reconciliation.
+func createTLSProfileConfigMapsIfMissing(
+	ctx context.Context,
+	cl client.Client,
+	mce *v1.MultiClusterEngine,
+	namespaces []string,
+	scheme *runtime.Scheme,
+	data map[string]string,
+) error {
+	for _, namespace := range namespaces {
+		logger := log.FromContext(ctx).WithValues("ConfigMap", "ocm-tls-profile", "Namespace", namespace)
+		configMap := &corev1.ConfigMap{
+			ObjectMeta: metav1.ObjectMeta{
+				Name:      "ocm-tls-profile",
+				Namespace: namespace,
+			},
+		}
+
+		err := cl.Get(ctx, client.ObjectKeyFromObject(configMap), configMap)
+		if err == nil {
+			logger.Info("Preserving existing TLS profile ConfigMap after profile read failure")
+			continue
+		}
+		if !apierrors.IsNotFound(err) {
+			return fmt.Errorf("failed to check TLS profile ConfigMap in namespace %s: %w", namespace, err)
+		}
+
+		configMap.Data = data
+		if err := ctrl.SetControllerReference(mce, configMap, scheme); err != nil {
+			return fmt.Errorf("failed to set controller reference for fallback TLS profile ConfigMap in namespace %s: %w", namespace, err)
+		}
+		if err := cl.Create(ctx, configMap); err != nil {
+			if apierrors.IsAlreadyExists(err) {
+				logger.Info("TLS profile ConfigMap appeared during fallback creation; preserving existing data")
+				continue
+			}
+			return fmt.Errorf("failed to create fallback TLS profile ConfigMap in namespace %s: %w", namespace, err)
+		}
+		logger.Info("Created fallback TLS profile ConfigMap")
+	}
+
+	return nil
+}
+
+func buildTLSProfileConfigMapData(tlsProfile *configv1.TLSProfileSpec) (map[string]string, error) {
+	// Convert ciphers from OpenSSL format to IANA format for upstream OCM consumers.
+	ianaCiphers, err := utils.ConvertCipherSuitesToIANA(tlsProfile.Ciphers)
+	if err != nil {
+		return nil, fmt.Errorf("failed to convert cipher suites to IANA format: %w", err)
+	}
+
+	groups := make([]string, 0, len(tlsProfile.Groups))
+	for _, group := range tlsProfile.Groups {
+		groups = append(groups, string(group))
+	}
+
+	return map[string]string{
+		"minTLSVersion": string(tlsProfile.MinTLSVersion),
+		"cipherSuites":  strings.Join(ianaCiphers, ","),
+		"groups":        strings.Join(groups, ","),
+	}, nil
 }
