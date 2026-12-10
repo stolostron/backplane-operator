@@ -1,0 +1,66 @@
+apiVersion: addon.open-cluster-management.io/v1beta1
+kind: AddOnTemplate
+metadata:
+  name: cert-manager-addon-template
+spec:
+  addonName: cert-manager-addon
+  agentSpec:
+    manifestConfigs:
+    - feedbackRules:
+      - jsonPaths:
+        - name: state
+          path: .status.state
+        - name: installedCSV
+          path: .status.installedCSV
+        type: JSONPaths
+      resourceIdentifier:
+        group: operators.coreos.com
+        name: '*'
+        namespace: '*'
+        resource: subscriptions
+    workload:
+      manifests:
+      - apiVersion: rbac.authorization.k8s.io/v1
+        kind: ClusterRole
+        metadata:
+          labels:
+            open-cluster-management.io/aggregate-to-work: 'true'
+          name: open-cluster-management:cert-manager-addon:agent
+        rules:
+        - apiGroups:
+          - operators.coreos.com
+          resources:
+          - operatorgroups
+          verbs:
+          - get
+          - list
+          - watch
+          - create
+          - update
+          - patch
+          - delete
+      - apiVersion: v1
+        kind: Namespace
+        metadata:
+          annotations:
+            addon.open-cluster-management.io/deletion-orphan: ''
+          labels:
+            addon.open-cluster-management.io/namespace: 'true'
+          name: cert-manager-operator
+      - apiVersion: operators.coreos.com/v1
+        kind: OperatorGroup
+        metadata:
+          name: '{{ `{{OPERATOR_GROUP_NAME}}` }}'
+          namespace: cert-manager-operator
+        spec: {}
+      - apiVersion: operators.coreos.com/v1alpha1
+        kind: Subscription
+        metadata:
+          name: '{{ `{{SUBSCRIPTION_NAME}}` }}'
+          namespace: cert-manager-operator
+        spec:
+          channel: '{{ `{{CHANNEL}}` }}'
+          installPlanApproval: '{{ `{{UPGRADE_APPROVAL}}` }}'
+          name: '{{ `{{OPERATOR_PACKAGE}}` }}'
+          source: '{{ `{{CATALOG_SOURCE}}` }}'
+          sourceNamespace: '{{ `{{CATALOG_SOURCE_NAMESPACE}}` }}'

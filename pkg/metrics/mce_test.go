@@ -5,6 +5,7 @@ package metrics
 
 import (
 	"testing"
+	"time"
 
 	backplanev1 "github.com/stolostron/backplane-operator/api/v1"
 
@@ -90,12 +91,18 @@ func resetMCETracking() {
 	publishedComponentConditions = map[string]map[componentConditionSeries]float64{}
 	publishedReady = map[string]float64{}
 	publishedConditions = map[string]map[string]float64{}
+	publishedComponentTimestamps = map[string]map[componentTSSeries]float64{}
+	publishedConditionTimestamps = map[string]map[string]float64{}
+	publishedReconcileTimestamps = map[string]float64{}
 
 	// Reset gauge vecs so series from prior tests don't leak.
 	mcePhase.Reset()
 	mceComponentConditions.Reset()
 	mceReady.Reset()
 	mceCondition.Reset()
+	mceComponentLastTransitionTS.Reset()
+	mceConditionLastTransitionTS.Reset()
+	mceLastReconcileTS.Reset()
 }
 
 // --- SetMCEPhase tests ---
@@ -880,6 +887,393 @@ func TestFullLifecycle(t *testing.T) {
 		c := countSeriesForMetric(t, metric, map[string]string{"name": name})
 		if c != 0 {
 			t.Errorf("expected 0 series for %s after delete, got %d", metric, c)
+		}
+	}
+}
+
+// --- SetMCEComponentTimestamps tests ---
+
+func TestSetMCEComponentTimestamps_InitialPublish(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 10, 30, 0, 0, time.UTC)
+	components := []backplanev1.ComponentCondition{
+		{
+			Name:               "cluster-manager",
+			Kind:               "Deployment",
+			LastTransitionTime: metav1.NewTime(ts),
+		},
+	}
+
+	changed := SetMCEComponentTimestamps("test-mce", components)
+	if !changed {
+		t.Error("expected changed=true on initial publish")
+	}
+
+	val, found := gatherGaugeValue(t, ComponentLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "component": "cluster-manager", "kind": "Deployment",
+	})
+	if !found {
+		t.Fatal("expected cluster-manager timestamp series to exist")
+	}
+	if val != float64(ts.Unix()) {
+		t.Errorf("expected timestamp %v, got %v", float64(ts.Unix()), val)
+	}
+}
+
+func TestSetMCEComponentTimestamps_TransitionUpdates(t *testing.T) {
+	resetMCETracking()
+
+	ts1 := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	ts2 := time.Date(2026, 6, 15, 11, 0, 0, 0, time.UTC)
+
+	components1 := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts1)},
+	}
+	SetMCEComponentTimestamps("test-mce", components1)
+
+	components2 := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts2)},
+	}
+	changed := SetMCEComponentTimestamps("test-mce", components2)
+	if !changed {
+		t.Error("expected changed=true when timestamp updated")
+	}
+
+	val, found := gatherGaugeValue(t, ComponentLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "component": "comp-a", "kind": "Deployment",
+	})
+	if !found {
+		t.Fatal("expected series to exist")
+	}
+	if val != float64(ts2.Unix()) {
+		t.Errorf("expected updated timestamp %v, got %v", float64(ts2.Unix()), val)
+	}
+}
+
+func TestSetMCEComponentTimestamps_UnchangedNoUpdate(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	components := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+	}
+
+	SetMCEComponentTimestamps("test-mce", components)
+	changed := SetMCEComponentTimestamps("test-mce", components)
+	if changed {
+		t.Error("expected changed=false when re-publishing same timestamp")
+	}
+}
+
+func TestSetMCEComponentTimestamps_RemovalClearsSeries(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	components1 := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+		{Name: "comp-b", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+	}
+	SetMCEComponentTimestamps("test-mce", components1)
+
+	// Remove comp-b.
+	components2 := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+	}
+	changed := SetMCEComponentTimestamps("test-mce", components2)
+	if !changed {
+		t.Error("expected changed=true when component removed")
+	}
+
+	_, found := gatherGaugeValue(t, ComponentLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "component": "comp-b", "kind": "Deployment",
+	})
+	if found {
+		t.Error("expected comp-b timestamp series to be deleted")
+	}
+
+	val, found := gatherGaugeValue(t, ComponentLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "component": "comp-a", "kind": "Deployment",
+	})
+	if !found || val != float64(ts.Unix()) {
+		t.Errorf("expected comp-a timestamp to remain, got %v (found=%v)", val, found)
+	}
+}
+
+func TestSetMCEComponentTimestamps_ZeroTimestampSkipped(t *testing.T) {
+	resetMCETracking()
+
+	components := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment"}, // zero LastTransitionTime
+	}
+
+	changed := SetMCEComponentTimestamps("test-mce", components)
+	if changed {
+		t.Error("expected changed=false when only zero timestamps")
+	}
+
+	count := countSeriesForMetric(t, ComponentLastTransitionTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 series for zero timestamps, got %d", count)
+	}
+}
+
+func TestSetMCEComponentTimestamps_DeleteClearsAll(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+	components := []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+	}
+	SetMCEComponentTimestamps("test-mce", components)
+
+	existed := DeleteMCEMetrics("test-mce")
+	if !existed {
+		t.Error("expected existed=true")
+	}
+
+	count := countSeriesForMetric(t, ComponentLastTransitionTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 series after delete, got %d", count)
+	}
+}
+
+// --- SetMCEConditionTimestamps tests ---
+
+func TestSetMCEConditionTimestamps_InitialPublish(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	conditions := []backplanev1.MultiClusterEngineCondition{
+		{
+			Type:               backplanev1.MultiClusterEngineAvailable,
+			Status:             metav1.ConditionTrue,
+			LastTransitionTime: metav1.NewTime(ts),
+		},
+	}
+
+	changed := SetMCEConditionTimestamps("test-mce", conditions)
+	if !changed {
+		t.Error("expected changed=true on initial publish")
+	}
+
+	val, found := gatherGaugeValue(t, ConditionLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "condition": "Available",
+	})
+	if !found {
+		t.Fatal("expected Available timestamp series to exist")
+	}
+	if val != float64(ts.Unix()) {
+		t.Errorf("expected timestamp %v, got %v", float64(ts.Unix()), val)
+	}
+}
+
+func TestSetMCEConditionTimestamps_TransitionUpdates(t *testing.T) {
+	resetMCETracking()
+
+	ts1 := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	ts2 := time.Date(2026, 6, 15, 13, 0, 0, 0, time.UTC)
+
+	conditions1 := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts1)},
+	}
+	SetMCEConditionTimestamps("test-mce", conditions1)
+
+	conditions2 := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionFalse, LastTransitionTime: metav1.NewTime(ts2)},
+	}
+	changed := SetMCEConditionTimestamps("test-mce", conditions2)
+	if !changed {
+		t.Error("expected changed=true when timestamp updated")
+	}
+
+	val, found := gatherGaugeValue(t, ConditionLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "condition": "Available",
+	})
+	if !found {
+		t.Fatal("expected series to exist")
+	}
+	if val != float64(ts2.Unix()) {
+		t.Errorf("expected updated timestamp %v, got %v", float64(ts2.Unix()), val)
+	}
+}
+
+func TestSetMCEConditionTimestamps_UnchangedNoUpdate(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	conditions := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	}
+
+	SetMCEConditionTimestamps("test-mce", conditions)
+	changed := SetMCEConditionTimestamps("test-mce", conditions)
+	if changed {
+		t.Error("expected changed=false when re-publishing same timestamp")
+	}
+}
+
+func TestSetMCEConditionTimestamps_RemovalClearsSeries(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	conditions1 := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+		{Type: backplanev1.MultiClusterEngineConditionType("OldCond"), Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	}
+	SetMCEConditionTimestamps("test-mce", conditions1)
+
+	conditions2 := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	}
+	changed := SetMCEConditionTimestamps("test-mce", conditions2)
+	if !changed {
+		t.Error("expected changed=true when condition removed")
+	}
+
+	_, found := gatherGaugeValue(t, ConditionLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "condition": "OldCond",
+	})
+	if found {
+		t.Error("expected OldCond timestamp series to be deleted")
+	}
+
+	val, found := gatherGaugeValue(t, ConditionLastTransitionTSMetricName, map[string]string{
+		"name": "test-mce", "condition": "Available",
+	})
+	if !found || val != float64(ts.Unix()) {
+		t.Errorf("expected Available timestamp to remain, got %v (found=%v)", val, found)
+	}
+}
+
+func TestSetMCEConditionTimestamps_ZeroTimestampSkipped(t *testing.T) {
+	resetMCETracking()
+
+	conditions := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue}, // zero LastTransitionTime
+	}
+
+	changed := SetMCEConditionTimestamps("test-mce", conditions)
+	if changed {
+		t.Error("expected changed=false when only zero timestamps")
+	}
+
+	count := countSeriesForMetric(t, ConditionLastTransitionTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 series for zero timestamps, got %d", count)
+	}
+}
+
+func TestSetMCEConditionTimestamps_DeleteClearsAll(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 12, 0, 0, 0, time.UTC)
+	conditions := []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	}
+	SetMCEConditionTimestamps("test-mce", conditions)
+
+	existed := DeleteMCEMetrics("test-mce")
+	if !existed {
+		t.Error("expected existed=true")
+	}
+
+	count := countSeriesForMetric(t, ConditionLastTransitionTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 series after delete, got %d", count)
+	}
+}
+
+// --- SetMCEReconcileTimestamp tests ---
+
+func TestSetMCEReconcileTimestamp_InitialPublish(t *testing.T) {
+	resetMCETracking()
+
+	before := float64(time.Now().Unix())
+	changed := SetMCEReconcileTimestamp("test-mce")
+	after := float64(time.Now().Unix())
+
+	if !changed {
+		t.Error("expected changed=true on initial publish")
+	}
+
+	val, found := gatherGaugeValue(t, LastReconcileTSMetricName, map[string]string{"name": "test-mce"})
+	if !found {
+		t.Fatal("expected reconcile timestamp series to exist")
+	}
+	if val < before || val > after {
+		t.Errorf("expected timestamp between %v and %v, got %v", before, after, val)
+	}
+}
+
+func TestSetMCEReconcileTimestamp_DeleteClearsAll(t *testing.T) {
+	resetMCETracking()
+
+	SetMCEReconcileTimestamp("test-mce")
+
+	existed := DeleteMCEMetrics("test-mce")
+	if !existed {
+		t.Error("expected existed=true")
+	}
+
+	count := countSeriesForMetric(t, LastReconcileTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 series after delete, got %d", count)
+	}
+}
+
+// The guard preventing SetMCEReconcileTimestamp from being called on
+// reconcile error lives in the controller's deferred block (retErr == nil
+// check), so it cannot be unit-tested at the metrics package level. See
+// controller integration tests for coverage of that guard.
+func TestSetMCEReconcileTimestamp_UnsetGaugeHasNoSeries(t *testing.T) {
+	resetMCETracking()
+
+	// When SetMCEReconcileTimestamp has never been called for an MCE,
+	// no series should exist for the reconcile timestamp gauge.
+	SetMCEPhase("test-mce", backplanev1.MultiClusterEnginePhaseError)
+
+	count := countSeriesForMetric(t, LastReconcileTSMetricName, map[string]string{"name": "test-mce"})
+	if count != 0 {
+		t.Errorf("expected 0 reconcile series when SetMCEReconcileTimestamp was never called, got %d", count)
+	}
+}
+
+// --- DeleteMCEMetrics with freshness gauges ---
+
+func TestDeleteMCEMetrics_ClearsAllIncludingFreshness(t *testing.T) {
+	resetMCETracking()
+
+	ts := time.Date(2026, 6, 15, 10, 0, 0, 0, time.UTC)
+
+	SetMCEPhase("test-mce", backplanev1.MultiClusterEnginePhaseAvailable)
+	SetMCEComponentMetrics("test-mce", []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", Type: "Available", Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	})
+	SetMCEReadyAndConditions("test-mce", backplanev1.MultiClusterEnginePhaseAvailable, []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	})
+	SetMCEComponentTimestamps("test-mce", []backplanev1.ComponentCondition{
+		{Name: "comp-a", Kind: "Deployment", LastTransitionTime: metav1.NewTime(ts)},
+	})
+	SetMCEConditionTimestamps("test-mce", []backplanev1.MultiClusterEngineCondition{
+		{Type: backplanev1.MultiClusterEngineAvailable, Status: metav1.ConditionTrue, LastTransitionTime: metav1.NewTime(ts)},
+	})
+	SetMCEReconcileTimestamp("test-mce")
+
+	existed := DeleteMCEMetrics("test-mce")
+	if !existed {
+		t.Error("expected existed=true")
+	}
+
+	allMetrics := []string{
+		PhaseMetricName, ComponentConditionMetricName, ReadyMetricName, ConditionMetricName,
+		ComponentLastTransitionTSMetricName, ConditionLastTransitionTSMetricName, LastReconcileTSMetricName,
+	}
+	for _, metric := range allMetrics {
+		count := countSeriesForMetric(t, metric, map[string]string{"name": "test-mce"})
+		if count != 0 {
+			t.Errorf("expected 0 series for %s after delete, got %d", metric, count)
 		}
 	}
 }

@@ -190,11 +190,18 @@ func TestRender(t *testing.T) {
 				fmt.Println("KV Pair: ", template)
 				t.Fatal(err.Error())
 			}
-			if nodePlacement := addonDep.Spec.NodePlacement.NodeSelector; !reflect.DeepEqual(nodePlacement, backplaneNodeSelector) {
-				t.Fatalf("NodeSelector did not propagate to the template %s: expected %#v, got %#v", addonDep.Name, backplaneNodeSelector, nodePlacement)
-			}
-			if tolerationPlacement := addonDep.Spec.NodePlacement.Tolerations; !reflect.DeepEqual(tolerationPlacement, backplaneTolerations) {
-				t.Fatalf("Toleration did not propagate to the template %s: expected %v, got %v", addonDep.Name, backplaneTolerations, tolerationPlacement)
+			// NodePlacement is optional on AddOnDeploymentConfig (a *NodePlacement pointer); not
+			// every chart propagates MCE's NodeSelector/Tolerations into it (e.g.
+			// cert-manager-addon-config has none, since it doesn't customize per-cluster
+			// scheduling). Only assert propagation for charts that actually set it, rather than
+			// assuming every AddOnDeploymentConfig does.
+			if addonDep.Spec.NodePlacement != nil {
+				if nodePlacement := addonDep.Spec.NodePlacement.NodeSelector; !reflect.DeepEqual(nodePlacement, backplaneNodeSelector) {
+					t.Fatalf("NodeSelector did not propagate to the template %s: expected %#v, got %#v", addonDep.Name, backplaneNodeSelector, nodePlacement)
+				}
+				if tolerationPlacement := addonDep.Spec.NodePlacement.Tolerations; !reflect.DeepEqual(tolerationPlacement, backplaneTolerations) {
+					t.Fatalf("Toleration did not propagate to the template %s: expected %v, got %v", addonDep.Name, backplaneTolerations, tolerationPlacement)
+				}
 			}
 		}
 
@@ -529,11 +536,18 @@ func TestNonOCPRender(t *testing.T) {
 				fmt.Println("KV Pair: ", template)
 				t.Fatal(err.Error())
 			}
-			if nodePlacement := addonDep.Spec.NodePlacement.NodeSelector; !reflect.DeepEqual(nodePlacement, backplaneNodeSelector) {
-				t.Fatalf("NodeSelector did not propagate to the template %s: expected %#v, got %#v", addonDep.Name, backplaneNodeSelector, nodePlacement)
-			}
-			if tolerationPlacement := addonDep.Spec.NodePlacement.Tolerations; !reflect.DeepEqual(tolerationPlacement, backplaneTolerations) {
-				t.Fatalf("Toleration did not propagate to the template %s: expected %v, got %v", addonDep.Name, backplaneTolerations, tolerationPlacement)
+			// NodePlacement is optional on AddOnDeploymentConfig (a *NodePlacement pointer); not
+			// every chart propagates MCE's NodeSelector/Tolerations into it (e.g.
+			// cert-manager-addon-config has none, since it doesn't customize per-cluster
+			// scheduling). Only assert propagation for charts that actually set it, rather than
+			// assuming every AddOnDeploymentConfig does.
+			if addonDep.Spec.NodePlacement != nil {
+				if nodePlacement := addonDep.Spec.NodePlacement.NodeSelector; !reflect.DeepEqual(nodePlacement, backplaneNodeSelector) {
+					t.Fatalf("NodeSelector did not propagate to the template %s: expected %#v, got %#v", addonDep.Name, backplaneNodeSelector, nodePlacement)
+				}
+				if tolerationPlacement := addonDep.Spec.NodePlacement.Tolerations; !reflect.DeepEqual(tolerationPlacement, backplaneTolerations) {
+					t.Fatalf("Toleration did not propagate to the template %s: expected %v, got %v", addonDep.Name, backplaneTolerations, tolerationPlacement)
+				}
 			}
 		}
 
@@ -1736,6 +1750,44 @@ func TestRenderChartInvalidPath(t *testing.T) {
 	_, errs := RenderChart("pkg/templates/charts/toggle/nonexistent", mce, map[string]string{}, map[string]string{})
 	if len(errs) == 0 {
 		t.Error("expected error for invalid chart path")
+	}
+}
+
+// TestRenderChartNilOverrideMaps is a regression test: nil images/templates maps must not
+// break rendering for any chart whose templates dot-access .Values.global.imageOverrides or
+// .Values.global.templateOverrides. A nil map marshals to JSON `null`, which (unlike an
+// absent key) is not backfilled by the chart's own values.yaml default during
+// CoalesceValues, so a chart referencing either key -- via `index`, dot-notation, or `hasKey`
+// -- fails to render with "map has no entry for key ...". injectValuesOverrides defaults
+// both to an empty map to avoid this regardless of which pattern a chart's templates use.
+func TestRenderChartNilOverrideMaps(t *testing.T) {
+	os.Setenv("DIRECTORY_OVERRIDE", "../../")
+	defer os.Unsetenv("DIRECTORY_OVERRIDE")
+
+	mce := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "test-mce"},
+		Spec: backplane.MultiClusterEngineSpec{
+			TargetNamespace: "default",
+		},
+	}
+
+	tests := []struct {
+		name     string
+		images   map[string]string
+		template map[string]string
+	}{
+		{name: "nil images and templates", images: nil, template: nil},
+		{name: "nil images only", images: nil, template: map[string]string{}},
+		{name: "nil templates only", images: map[string]string{}, template: nil},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, errs := RenderChart("pkg/templates/charts/toggle/cert-manager-addon", mce, tt.images, tt.template)
+			if len(errs) > 0 {
+				t.Errorf("expected no render errors, got: %v", errs)
+			}
+		})
 	}
 }
 

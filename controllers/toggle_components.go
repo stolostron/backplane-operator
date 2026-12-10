@@ -337,6 +337,81 @@ func (r *MultiClusterEngineReconciler) ensureNoFleetNavigation(ctx context.Conte
 	return ctrl.Result{}, nil
 }
 
+func (r *MultiClusterEngineReconciler) ensureCertManagerAddonPreview(ctx context.Context,
+	mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
+
+	r.StatusManager.RemoveComponent(toggle.DisabledStatus(types.NamespacedName{Name: backplanev1.CertManagerAddonPreview,
+		Namespace: mce.Spec.TargetNamespace}, []*unstructured.Unstructured{}))
+
+	// No hub Deployment ships with this component (AddOnTemplate / ClusterManagementAddOn /
+	// AddOnDeploymentConfig only), so status is reported via presence of the ClusterManagementAddOn,
+	// matching the fleet-navigation and managed-serviceaccount components.
+	r.StatusManager.AddComponent(status.NewPresentStatus(types.NamespacedName{Name: "cert-manager-addon"},
+		clusterManagementAddOnGVK))
+
+	if result, err := r.ensureInternalEngineComponent(ctx, mce, backplanev1.CertManagerAddonPreview); err != nil {
+		return result, err
+	}
+
+	chartPath := r.fetchChartOrCRDPath(backplanev1.CertManagerAddonPreview)
+	templates, errs := renderer.RenderChart(chartPath, mce, r.CacheSpec.ImageOverrides, r.CacheSpec.TemplateOverrides)
+
+	if len(errs) > 0 {
+		return r.handleRenderErrors(errs, string(backplanev1.CertManagerAddonPreview), mce)
+	}
+
+	missingCRDErrorOccured := false
+	for _, template := range templates {
+		applyReleaseVersionAnnotation(template)
+		result, err := r.applyTemplate(ctx, mce, template)
+		if err != nil {
+			if apimeta.IsNoMatchError(errors.Unwrap(err)) || apierrors.IsNotFound(err) {
+				log.Info("Couldn't apply template for cert-manager-addon due to missing CRD", "error is", err.Error())
+				missingCRDErrorOccured = true
+				r.StatusManager.AddComponent(clusterManagementAddOnNotFoundStatus("cert-manager-addon",
+					mce.Spec.TargetNamespace))
+			} else {
+				return result, err
+			}
+		}
+	}
+
+	if missingCRDErrorOccured {
+		return ctrl.Result{RequeueAfter: requeuePeriod}, nil
+	}
+	return ctrl.Result{}, nil
+}
+
+func (r *MultiClusterEngineReconciler) ensureNoCertManagerAddonPreview(ctx context.Context,
+	mce *backplanev1.MultiClusterEngine) (ctrl.Result, error) {
+
+	if result, err := r.ensureNoInternalEngineComponent(ctx, mce,
+		backplanev1.CertManagerAddonPreview); (result != ctrl.Result{}) || err != nil {
+		return result, err
+	}
+
+	chartPath := r.fetchChartOrCRDPath(backplanev1.CertManagerAddonPreview)
+	templates, errs := renderer.RenderChart(chartPath, mce, r.CacheSpec.ImageOverrides, r.CacheSpec.TemplateOverrides)
+	if len(errs) > 0 {
+		return r.handleRenderErrors(errs, string(backplanev1.CertManagerAddonPreview), mce)
+	}
+
+	r.StatusManager.AddComponent(toggle.DisabledStatus(types.NamespacedName{Name: backplanev1.CertManagerAddonPreview,
+		Namespace: mce.Spec.TargetNamespace}, []*unstructured.Unstructured{}))
+
+	for _, template := range templates {
+		if template.GetKind() == foundation.ClusterManagementAddonKind && !foundation.CanInstallAddons(ctx, r.Client) {
+			continue
+		}
+		result, err := r.deleteTemplate(ctx, mce, template)
+		if err != nil {
+			log.Error(err, "Failed to delete cert-manager-addon template")
+			return result, err
+		}
+	}
+	return ctrl.Result{}, nil
+}
+
 // addPluginToConsoleResource ...
 func (r *MultiClusterEngineReconciler) addPluginToConsoleResource(ctx context.Context) (ctrl.Result, error) {
 	console := &operatorv1.Console{}

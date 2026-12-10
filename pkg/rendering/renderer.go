@@ -510,6 +510,20 @@ func renderTemplates(chartPath string, backplaneConfig *v1.MultiClusterEngine, i
 func injectValuesOverrides(values *Values, backplaneConfig *v1.MultiClusterEngine, images map[string]string,
 	templates map[string]string) {
 
+	// A nil map here marshals to JSON `null`. Helm's strict-mode template engine then treats
+	// "global.imageOverrides"/"global.templateOverrides" as an explicitly-set null, which
+	// suppresses the chart's own values.yaml default (e.g. `templateOverrides: {}`) during
+	// CoalesceValues, instead of falling back to it. Any chart template that dot-accesses
+	// .Values.global.templateOverrides (directly via `index`, or guarded via `hasKey`) then
+	// fails to render with "map has no entry for key \"templateOverrides\"". Default both to
+	// an empty, non-nil map so the dot-access always resolves, regardless of chart content.
+	if images == nil {
+		images = map[string]string{}
+	}
+	if templates == nil {
+		templates = map[string]string{}
+	}
+
 	values.Global.ImageOverrides = images
 
 	values.Global.Upgrading = utils.IsUpgrading(backplaneConfig)

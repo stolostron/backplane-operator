@@ -11,6 +11,7 @@ package metrics
 import (
 	"maps"
 	"sync"
+	"time"
 
 	backplanev1 "github.com/stolostron/backplane-operator/api/v1"
 
@@ -31,6 +32,18 @@ const (
 
 	// ConditionMetricName is the name of the per-condition gauge.
 	ConditionMetricName = "mce_condition"
+
+	// ComponentLastTransitionTSMetricName is the name of the per-component
+	// last-transition timestamp gauge.
+	ComponentLastTransitionTSMetricName = "mce_component_last_transition_timestamp_seconds"
+
+	// ConditionLastTransitionTSMetricName is the name of the per-condition
+	// last-transition timestamp gauge.
+	ConditionLastTransitionTSMetricName = "mce_condition_last_transition_timestamp_seconds"
+
+	// LastReconcileTSMetricName is the name of the last-successful-reconcile
+	// timestamp gauge.
+	LastReconcileTSMetricName = "mce_last_reconcile_timestamp_seconds"
 )
 
 // allMCEPhases lists every phase a MultiClusterEngine can report. Publishing a
@@ -108,6 +121,46 @@ var mceCondition = prometheus.NewGaugeVec(
 	[]string{"name", "condition"},
 )
 
+// mceComponentLastTransitionTS is the mce_component_last_transition_timestamp_seconds
+// gauge. Each component contributes one series with the Unix-seconds timestamp of
+// its last status transition.
+var mceComponentLastTransitionTS = prometheus.NewGaugeVec(
+	prometheus.GaugeOpts{
+		Name: ComponentLastTransitionTSMetricName,
+		Help: "Timestamp of the last status transition for each MCE component, in Unix seconds.",
+	},
+	[]string{"name", "component", "kind"},
+)
+
+// componentTSSeries identifies a single mce_component_last_transition_timestamp_seconds
+// series for stale-series cleanup.
+type componentTSSeries struct {
+	component string
+	kind      string
+}
+
+// mceConditionLastTransitionTS is the mce_condition_last_transition_timestamp_seconds
+// gauge. Each condition type contributes one series with the Unix-seconds timestamp
+// of its last status transition.
+var mceConditionLastTransitionTS = prometheus.NewGaugeVec(
+	prometheus.GaugeOpts{
+		Name: ConditionLastTransitionTSMetricName,
+		Help: "Timestamp of the last status transition for each MCE condition type, in Unix seconds.",
+	},
+	[]string{"name", "condition"},
+)
+
+// mceLastReconcileTS is the mce_last_reconcile_timestamp_seconds gauge. One series
+// per MCE, set to the Unix-seconds wall-clock time of the last successful reconcile
+// that reached the status-sync path.
+var mceLastReconcileTS = prometheus.NewGaugeVec(
+	prometheus.GaugeOpts{
+		Name: LastReconcileTSMetricName,
+		Help: "Timestamp of the last successful reconcile reaching the MCE status sync, in Unix seconds.",
+	},
+	[]string{"name"},
+)
+
 // mceMetricsMu serializes updates to every MultiClusterEngine metric family and to the
 // tracking maps below, so a published series always matches the tracked state.
 var mceMetricsMu sync.Mutex
@@ -131,11 +184,26 @@ var publishedReady = map[string]float64{}
 // (by name) so stale series can be removed.
 var publishedConditions = map[string]map[string]float64{}
 
+// publishedComponentTimestamps tracks the last published component-timestamp
+// series for each MCE so series for removed components can be deleted.
+var publishedComponentTimestamps = map[string]map[componentTSSeries]float64{}
+
+// publishedConditionTimestamps tracks the last published condition-timestamp
+// series for each MCE so series for removed condition types can be deleted.
+var publishedConditionTimestamps = map[string]map[string]float64{}
+
+// publishedReconcileTimestamps tracks the last published reconcile timestamp
+// for each MCE (by name).
+var publishedReconcileTimestamps = map[string]float64{}
+
 func init() {
 	ctrlmetrics.Registry.MustRegister(mcePhase)
 	ctrlmetrics.Registry.MustRegister(mceComponentConditions)
 	ctrlmetrics.Registry.MustRegister(mceReady)
 	ctrlmetrics.Registry.MustRegister(mceCondition)
+	ctrlmetrics.Registry.MustRegister(mceComponentLastTransitionTS)
+	ctrlmetrics.Registry.MustRegister(mceConditionLastTransitionTS)
+	ctrlmetrics.Registry.MustRegister(mceLastReconcileTS)
 }
 
 // SetMCEPhase publishes the phase of the given MultiClusterEngine, reporting 1 for
@@ -295,6 +363,99 @@ func SetMCEReadyAndConditions(name string, phase backplanev1.PhaseType, conditio
 	return changed
 }
 
+// SetMCEComponentTimestamps publishes the last-transition timestamp for every
+// component reported in the MultiClusterEngine status. Components whose
+// LastTransitionTime is zero are skipped. Series for components that are no
+// longer reported are removed. It reports whether any published value changed.
+func SetMCEComponentTimestamps(name string, components []backplanev1.ComponentCondition) bool {
+	mceMetricsMu.Lock()
+	defer mceMetricsMu.Unlock()
+
+	desired := make(map[componentTSSeries]float64, len(components))
+	for _, c := range components {
+		if c.LastTransitionTime.IsZero() {
+			continue
+		}
+		series := componentTSSeries{
+			component: c.Name,
+			kind:      c.Kind,
+		}
+		desired[series] = float64(c.LastTransitionTime.Unix())
+	}
+
+	changed := false
+	previous := publishedComponentTimestamps[name]
+	for series := range previous {
+		if _, ok := desired[series]; !ok {
+			mceComponentLastTransitionTS.DeleteLabelValues(name, series.component, series.kind)
+		}
+	}
+	for series, value := range desired {
+		mceComponentLastTransitionTS.WithLabelValues(name, series.component, series.kind).Set(value)
+	}
+	if !maps.Equal(previous, desired) {
+		changed = true
+	}
+	if len(desired) == 0 {
+		delete(publishedComponentTimestamps, name)
+	} else {
+		publishedComponentTimestamps[name] = desired
+	}
+	return changed
+}
+
+// SetMCEConditionTimestamps publishes the last-transition timestamp for every
+// condition type in the MultiClusterEngine status. Conditions whose
+// LastTransitionTime is zero are skipped. Series for condition types that are
+// no longer reported are removed. It reports whether any published value changed.
+func SetMCEConditionTimestamps(name string, conditions []backplanev1.MultiClusterEngineCondition) bool {
+	mceMetricsMu.Lock()
+	defer mceMetricsMu.Unlock()
+
+	desired := make(map[string]float64, len(conditions))
+	for _, c := range conditions {
+		if c.LastTransitionTime.IsZero() {
+			continue
+		}
+		desired[string(c.Type)] = float64(c.LastTransitionTime.Unix())
+	}
+
+	changed := false
+	previous := publishedConditionTimestamps[name]
+	for condType := range previous {
+		if _, ok := desired[condType]; !ok {
+			mceConditionLastTransitionTS.DeleteLabelValues(name, condType)
+		}
+	}
+	for condType, value := range desired {
+		mceConditionLastTransitionTS.WithLabelValues(name, condType).Set(value)
+	}
+	if !maps.Equal(previous, desired) {
+		changed = true
+	}
+	if len(desired) == 0 {
+		delete(publishedConditionTimestamps, name)
+	} else {
+		publishedConditionTimestamps[name] = desired
+	}
+	return changed
+}
+
+// SetMCEReconcileTimestamp publishes the current wall-clock time as the
+// last-successful-reconcile timestamp for the given MCE. It always reports
+// changed=true because the timestamp advances on every call.
+func SetMCEReconcileTimestamp(name string) bool {
+	mceMetricsMu.Lock()
+	defer mceMetricsMu.Unlock()
+
+	ts := float64(time.Now().Unix())
+	mceLastReconcileTS.WithLabelValues(name).Set(ts)
+
+	prev, existed := publishedReconcileTimestamps[name]
+	publishedReconcileTimestamps[name] = ts
+	return !existed || prev != ts
+}
+
 // DeleteMCEMetrics removes every metric series belonging to the given
 // MultiClusterEngine so that a deleted MCE does not leave stale series behind.
 // All MultiClusterEngine-scoped metrics must be cleaned up here so callers only
@@ -308,13 +469,20 @@ func DeleteMCEMetrics(name string) bool {
 	_, conditionsExisted := publishedComponentConditions[name]
 	_, readyExisted := publishedReady[name]
 	_, condsExisted := publishedConditions[name]
-	existed := phaseExisted || conditionsExisted || readyExisted || condsExisted
+	_, compTSExisted := publishedComponentTimestamps[name]
+	_, condTSExisted := publishedConditionTimestamps[name]
+	_, reconcileTSExisted := publishedReconcileTimestamps[name]
+	existed := phaseExisted || conditionsExisted || readyExisted || condsExisted ||
+		compTSExisted || condTSExisted || reconcileTSExisted
 
 	delete(unknownPhases, name)
 	delete(publishedPhases, name)
 	delete(publishedComponentConditions, name)
 	delete(publishedReady, name)
 	delete(publishedConditions, name)
+	delete(publishedComponentTimestamps, name)
+	delete(publishedConditionTimestamps, name)
+	delete(publishedReconcileTimestamps, name)
 
 	partialLabels := prometheus.Labels{
 		"name": name,
@@ -323,6 +491,9 @@ func DeleteMCEMetrics(name string) bool {
 	mceComponentConditions.DeletePartialMatch(partialLabels)
 	mceReady.DeletePartialMatch(partialLabels)
 	mceCondition.DeletePartialMatch(partialLabels)
+	mceComponentLastTransitionTS.DeletePartialMatch(partialLabels)
+	mceConditionLastTransitionTS.DeletePartialMatch(partialLabels)
+	mceLastReconcileTS.DeletePartialMatch(partialLabels)
 	return existed
 }
 
