@@ -1,0 +1,25 @@
+apiVersion: addon.open-cluster-management.io/v1beta1
+kind: ClusterManagementAddOn
+metadata:
+  annotations:
+    addon.open-cluster-management.io/lifecycle: addon-manager
+  name: cert-manager-addon
+spec:
+  addOnMeta:
+    description: Installs the OpenShift cert-manager operator on managed clusters for fleet-wide certificate management
+    displayName: cert-manager Add-on
+  defaultConfigs:
+  - group: addon.open-cluster-management.io
+    name: cert-manager-addon-template
+    resource: addontemplates
+  - group: addon.open-cluster-management.io
+    name: cert-manager-addon-config
+    namespace: '{{ default "open-cluster-management" .Values.global.namespace }}'
+    resource: addondeploymentconfigs
+  installStrategy:
+    placements:
+    - name: global
+      namespace: open-cluster-management-global-set
+      rolloutStrategy:
+        type: All
+    type: Placements

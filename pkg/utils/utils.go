@@ -69,6 +69,7 @@ var onComponents = []string{
 }
 
 var offComponents = []string{
+	backplanev1.CertManagerAddonPreview,
 	backplanev1.ClusterAPIProviderAWS,
 	backplanev1.ClusterAPIProviderAzurePreview,
 	backplanev1.ClusterAPIProviderMetal,
