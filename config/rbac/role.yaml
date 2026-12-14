@@ -877,6 +877,18 @@ rules:
   - list
   - watch
 - apiGroups:
+  - cdi.kubevirt.io
+  resources:
+  - datavolumes
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
+- apiGroups:
   - cdn.azure.com
   resources:
   - afdcustomdomains
@@ -2007,6 +2019,8 @@ rules:
   - azuremanagedclusters
   - azuremanagedcontrolplanes
   - azuremanagedmachinepools
+  - kubevirtclusters
+  - kubevirtmachines
   - metal3clusters
   - metal3clustertemplates
   - metal3dataclaims
@@ -2059,6 +2073,9 @@ rules:
   - azuremanagedclusters/status
   - azuremanagedcontrolplanes/status
   - azuremanagedmachinepools/status
+  - kubevirtclusters/status
+  - kubevirtmachines/status
+  - kubevirtmachinetemplates/status
   - metal3clusters/status
   - metal3dataclaims/status
   - metal3datas/status
@@ -2089,6 +2106,7 @@ rules:
   - awsclusterstaticidentities
   - awsmachinetemplates
   - azuremachinetemplates
+  - kubevirtmachinetemplates
   verbs:
   - get
   - list
@@ -2334,6 +2352,29 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - kubevirt.io
+  resources:
+  - virtualmachineinstancemigrations
+  verbs:
+  - create
+- apiGroups:
+  - kubevirt.io
+  resources:
+  - virtualmachineinstances
+  verbs:
+  - delete
+  - get
+- apiGroups:
+  - kubevirt.io
+  resources:
+  - virtualmachines
+  verbs:
+  - create
+  - delete
+  - get
+  - patch
+  - update
 - apiGroups:
   - kusto.azure.com
   resources:
@@ -2903,6 +2944,8 @@ rules:
   - operator.openshift.io
   resources:
   - consoles
+  - dnses
+  - ingresscontrollers
   verbs:
   - get
   - list

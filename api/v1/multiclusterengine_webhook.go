@@ -61,12 +61,11 @@ var (
 	backplaneconfiglog = logf.Log.WithName("backplaneconfig-resource")
 	Client             cl.Client
 
-	ErrInvalidComponent     = errors.New("invalid component config")
-	ErrInvalidNamespace     = errors.New("invalid TargetNamespace")
-	ErrInvalidDeployMode    = errors.New("invalid DeploymentMode")
-	ErrInvalidAvailability  = errors.New("invalid AvailabilityConfig")
-	ErrInvalidInfraNS       = errors.New("invalid InfrastructureCustomNamespace")
-	ErrComponentExclusivity = errors.New("component exclusivity violation")
+	ErrInvalidComponent    = errors.New("invalid component config")
+	ErrInvalidNamespace    = errors.New("invalid TargetNamespace")
+	ErrInvalidDeployMode   = errors.New("invalid DeploymentMode")
+	ErrInvalidAvailability = errors.New("invalid AvailabilityConfig")
+	ErrInvalidInfraNS      = errors.New("invalid InfrastructureCustomNamespace")
 
 	blockDeletionResources = []BlockDeletionResource{
 		{
@@ -192,8 +191,10 @@ func (r *MultiClusterEngine) ValidateCreate(ctx context.Context, obj *MultiClust
 		}
 	}
 
-	// Validate component exclusivity (HyperShift vs Cluster API)
-	if err := obj.validateComponentExclusivity(); err != nil {
+	if err := obj.validateComponentDependencies(); err != nil {
+		return nil, err
+	}
+	if err := validateClusterAPIExclusivity(ctx, nil, obj); err != nil {
 		return nil, err
 	}
 
@@ -278,8 +279,13 @@ func (r *MultiClusterEngine) ValidateUpdate(ctx context.Context, oldObj, newObj 
 		}
 	}
 
-	// Validate component exclusivity (HyperShift vs Cluster API)
-	if err := newObj.validateComponentExclusivity(); err != nil {
+	if err := newObj.validateComponentDependencies(); err != nil {
+		if shouldRejectComponentDependencies(oldObj, newObj) {
+			return nil, err
+		}
+		warnings = append(warnings, err.Error())
+	}
+	if err := validateClusterAPIExclusivity(ctx, oldObj, newObj); err != nil {
 		return nil, err
 	}
 
@@ -424,58 +430,121 @@ func contains(s []string, v string) bool {
 	return false
 }
 
-// validateComponentExclusivity ensures HyperShift and Cluster API components are mutually exclusive
-// Note: If additional exclusivity rules are needed in the future, consider refactoring to a
-// rules-based approach to handle multiple independent exclusivity constraints.
-func (r *MultiClusterEngine) validateComponentExclusivity() error {
-	// Define HyperShift component set
-	hypershiftComponents := []string{
-		HyperShift,
-		HyperShiftPreview,
-		HypershiftLocalHosting,
-	}
+func providerRequested(mce *MultiClusterEngine, stable, preview string) bool {
+	return mce.Enabled(stable) ||
+		mce.ComponentPresent(preview) && mce.Enabled(preview)
+}
 
-	// Define Cluster API component set
-	clusterAPIComponents := []string{
-		ClusterAPI,
-		ClusterAPIPreview,
-		ClusterAPIProviderAWS,
-		ClusterAPIProviderAWSPreview,
-		// ClusterAPIProviderAzure, Uncomment until stable release is available
-		ClusterAPIProviderAzurePreview,
-		ClusterAPIProviderMetal,
-		ClusterAPIProviderMetalPreview,
+// shouldRejectComponentDependencies preserves updates for resources that
+// already contain invalid component dependencies while still rejecting new or
+// changed invalid dependency configurations.
+func shouldRejectComponentDependencies(oldObj, newObj *MultiClusterEngine) bool {
+	if oldObj.validateComponentDependencies() == nil {
+		return true
+	}
+	return componentDependencyStateChanged(oldObj, newObj)
+}
+
+func componentDependencyStateChanged(oldObj, newObj *MultiClusterEngine) bool {
+	previousViolations := make(map[string]struct{})
+	for _, violation := range componentDependencyViolations(oldObj) {
+		previousViolations[violation.key] = struct{}{}
+	}
+	for _, violation := range componentDependencyViolations(newObj) {
+		if _, exists := previousViolations[violation.key]; !exists {
+			return true
+		}
+	}
+	return false
+}
+
+type componentDependencyViolation struct {
+	key string
+	err error
+}
+
+func (r *MultiClusterEngine) validateComponentDependencies() error {
+	for _, violation := range componentDependencyViolations(r) {
+		return violation.err
+	}
+	return nil
+}
+
+func componentDependencyViolations(mce *MultiClusterEngine) []componentDependencyViolation {
+	var violations []componentDependencyViolation
+	if IsInHostedMode(mce) && providerRequested(
+		mce,
+		ClusterAPIProviderKubeVirt,
+		ClusterAPIProviderKubeVirtPreview,
+	) {
+		violations = append(violations, componentDependencyViolation{
+			key: "cluster-api-provider-kubevirt:hosted",
+			err: fmt.Errorf("%w: cluster-api-provider-kubevirt cannot be enabled in hosted mode",
+				ErrInvalidComponent),
+		})
+	}
+	if IsInHostedMode(mce) && providerRequested(
+		mce,
 		ClusterAPIProviderOA,
 		ClusterAPIProviderOAPreview,
+	) {
+		violations = append(violations, componentDependencyViolation{
+			key: "cluster-api-provider-openshift-assisted:hosted",
+			err: fmt.Errorf("%w: cluster-api-provider-openshift-assisted cannot be enabled in hosted mode",
+				ErrInvalidComponent),
+		})
 	}
-
-	hypershiftEnabled := false
-	clusterAPIEnabled := false
-
-	// Check if any HyperShift component is enabled
-	for _, comp := range hypershiftComponents {
-		if r.Enabled(comp) {
-			hypershiftEnabled = true
-			break
+	if providerRequested(mce, ClusterAPIProviderOA, ClusterAPIProviderOAPreview) {
+		if !mce.EffectiveDependencyEnabled(ClusterAPI) {
+			violations = append(violations, componentDependencyViolation{
+				key: "cluster-api-provider-openshift-assisted:cluster-api",
+				err: fmt.Errorf("%w: cluster-api-provider-openshift-assisted requires cluster-api to be enabled",
+					ErrInvalidComponent),
+			})
+		}
+		if !mce.EffectiveDependencyEnabled(AssistedService) {
+			violations = append(violations, componentDependencyViolation{
+				key: "cluster-api-provider-openshift-assisted:assisted-service",
+				err: fmt.Errorf("%w: cluster-api-provider-openshift-assisted requires assisted-service to be enabled",
+					ErrInvalidComponent),
+			})
 		}
 	}
+	if providerRequested(mce, ClusterAPIProviderKubeVirt, ClusterAPIProviderKubeVirtPreview) &&
+		!mce.EffectiveDependencyEnabled(ClusterAPI) {
+		violations = append(violations, componentDependencyViolation{
+			key: "cluster-api-provider-kubevirt:cluster-api",
+			err: fmt.Errorf("%w: cluster-api-provider-kubevirt requires cluster-api to be enabled",
+				ErrInvalidComponent),
+		})
+	}
+	return violations
+}
 
-	// Check if any Cluster API component is enabled
-	for _, comp := range clusterAPIComponents {
-		if r.Enabled(comp) {
-			clusterAPIEnabled = true
-			break
+func validateClusterAPIExclusivity(ctx context.Context, oldObj, newObj *MultiClusterEngine) error {
+	if !clusterAPIRequested(newObj) {
+		return nil
+	}
+	if oldObj != nil && clusterAPIRequested(oldObj) {
+		return nil
+	}
+
+	mceList := &MultiClusterEngineList{}
+	if err := Client.List(ctx, mceList); err != nil {
+		return fmt.Errorf("unable to list BackplaneConfigs: %w", err)
+	}
+	for _, mce := range mceList.Items {
+		if oldObj != nil && (mce.UID == oldObj.UID || (mce.UID == "" && mce.Name == oldObj.Name)) {
+			continue
+		}
+		if clusterAPIRequested(&mce) {
+			return fmt.Errorf("%w: only one MultiClusterEngine may enable cluster-api",
+				ErrInvalidComponent)
 		}
 	}
-
-	// Reject if both are enabled
-	if hypershiftEnabled && clusterAPIEnabled {
-		return fmt.Errorf("%w: HyperShift components (hypershift, hypershift-local-hosting) "+
-			"and Cluster API components (cluster-api, cluster-api-provider-aws, "+
-			"cluster-api-provider-azure-preview, cluster-api-provider-metal3, cluster-api-provider-openshift-assisted) "+
-			"cannot be enabled simultaneously. Please enable only one set of components",
-			ErrComponentExclusivity)
-	}
-
 	return nil
+}
+
+func clusterAPIRequested(mce *MultiClusterEngine) bool {
+	return mce.RequestsClusterAPI()
 }
