@@ -508,8 +508,25 @@ def build_train_message_blocks(
                 date_str = _short_date(last_modified) if last_modified else "unknown"
                 issue_lines.append(
                     f"Last successful build: `{ref_result.get('nvr') or '(unknown)'}` "
-                    f"({date_str}, {ref_result.get('days', 0)} business days ago)."
+                    f"({date_str}, {_biz(ref_result.get('days', 0))} ago)."
                 )
+
+            # Problem results use zero days as a placeholder. Exclude them so
+            # missing/error variants cannot hide staleness in known results.
+            known_results = [
+                result for result in results
+                if result["status"] not in (RESULT_MISSING, RESULT_ERROR)
+            ]
+            if known_results:
+                worst_days = max(result["days"] for result in known_results)
+                level, emoji = staleness_info(worst_days)
+                staleness_line = (
+                    f"Worst known staleness: {emoji} {level} — "
+                    f"{_biz(worst_days)} since last build."
+                )
+                if level in ("orange", "red") and mention:
+                    staleness_line += f" {mention}"
+                issue_lines.append(staleness_line)
 
             return [
                 {"type": "section", "text": {
