@@ -44,7 +44,7 @@ jobs:
         id: matrix
         env:
           REQUESTED: ${{ github.event.inputs.branch_arg }}
-          ALL_BRANCHES: '["main","backplane-2.6","backplane-2.8","backplane-2.9","backplane-2.10","backplane-2.11","backplane-2.17","backplane-5.0"]'
+          ALL_BRANCHES: '["main","backplane-2.6","backplane-2.8","backplane-2.9","backplane-2.10","backplane-2.11","backplane-2.17","backplane-5.0","backplane-5.1"]'
         run: |
           if [ -z "$REQUESTED" ]; then
             echo "branches=$ALL_BRANCHES" >> "$GITHUB_OUTPUT"
