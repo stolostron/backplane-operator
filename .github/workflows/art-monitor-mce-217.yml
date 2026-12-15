@@ -22,6 +22,10 @@ defaults:
   run:
     shell: bash
 
+concurrency:
+  group: art-monitor-mce-217
+  cancel-in-progress: false
+
 jobs:
   monitor:
     name: Monitor MCE 2.17 ART FBC Builds
@@ -68,7 +72,35 @@ jobs:
           fi
           echo "cmd=$CMD" >> "$GITHUB_OUTPUT"
 
+      - name: Restore latest proposed monitor state
+        run: |
+          state_file="tools/art-monitor/state/mce-2.17.json"
+          state_branch="auto-update/art-mce-217-digest"
+          if git ls-remote --exit-code --heads origin "refs/heads/${state_branch}" >/dev/null; then
+            if ! git fetch --no-tags origin "refs/heads/${state_branch}:refs/remotes/origin/${state_branch}"; then
+              echo "::error::Failed to fetch existing proposed state branch ${state_branch}."
+              exit 1
+            fi
+            state_tmp="$(mktemp)"
+            if ! git show "origin/${state_branch}:${state_file}" > "$state_tmp"; then
+              rm -f "$state_tmp"
+              echo "::error::Failed to read ${state_file} from ${state_branch}."
+              exit 1
+            fi
+            mv "$state_tmp" "$state_file"
+            echo "Restored latest proposed MCE 2.17 monitor state from ${state_branch}."
+          else
+            remote_status=$?
+            if [ "$remote_status" -eq 2 ]; then
+              echo "No pending MCE 2.17 state-update branch; using default-branch state."
+            else
+              echo "::error::Failed to check for proposed state branch ${state_branch}."
+              exit "$remote_status"
+            fi
+          fi
+
       - name: Monitor ART builds
+        id: monitor
         env:
           SLACK_WEBHOOK_URL: ${{ secrets.SLACK_ART_CHANNEL }}
           SLACK_TEAM_ID: ${{ vars.SLACK_TEAM_ID }}
@@ -76,7 +108,7 @@ jobs:
 
       - name: Create Pull Request for state updates
         # Only open a PR when state may have changed (not in dry-run mode)
-        if: ${{ inputs.dry_run != true }}
+        if: ${{ !cancelled() && inputs.dry_run != true && (success() || steps.monitor.outcome == 'failure') }}
         uses: peter-evans/create-pull-request@v8
         with:
           signoff: true
