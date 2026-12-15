@@ -24,6 +24,7 @@ jobs:
     strategy:
       matrix:
         branch: [
+            'backplane-5.1',
             'backplane-5.0',
             'backplane-2.17',
             'backplane-2.11',
