@@ -39,6 +39,7 @@ import (
 	monitoringv1 "github.com/prometheus-operator/prometheus-operator/pkg/apis/monitoring/v1"
 	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
 	addonv1alpha1 "open-cluster-management.io/api/addon/v1alpha1"
+	ocmclusterv1 "open-cluster-management.io/api/cluster/v1"
 	clustermanager "open-cluster-management.io/api/operator/v1"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -179,10 +180,6 @@ var _ = BeforeSuite(func() {
 	}
 	//+kubebuilder:scaffold:scheme
 
-	k8sClient, err = client.New(cfg, client.Options{Scheme: scheme.Scheme})
-	Expect(err).NotTo(HaveOccurred())
-	Expect(k8sClient).NotTo(BeNil())
-
 	// Create a fresh scheme for the manager with typed registrations only
 	// This avoids conflicts with unstructured CRD registrations from envtest
 	mgrScheme := runtime.NewScheme()
@@ -216,6 +213,11 @@ var _ = BeforeSuite(func() {
 	err = operatorv1.AddToScheme(mgrScheme)
 	Expect(err).NotTo(HaveOccurred())
 
+	Expect(ocmclusterv1.AddToScheme(mgrScheme)).To(Succeed())
+	k8sClient, err = client.New(cfg, client.Options{Scheme: mgrScheme})
+	Expect(err).NotTo(HaveOccurred())
+	Expect(k8sClient).NotTo(BeNil())
+
 	k8sManager, err := ctrl.NewManager(cfg, ctrl.Options{
 		Scheme: mgrScheme,
 		Metrics: metricsserver.Options{
@@ -243,6 +245,12 @@ var _ = BeforeSuite(func() {
 	reconciler.CacheSpec.ImageOverrides = imageOverrides
 
 	err = (reconciler).SetupWithManager(k8sManager)
+	Expect(err).ToNot(HaveOccurred())
+	capoaRegistrationReconciler := CAPOATenantRegistrationReconciler{
+		Client:   k8sManager.GetClient(),
+		Recorder: &record.FakeRecorder{},
+	}
+	err = capoaRegistrationReconciler.SetupWithManager(k8sManager)
 	Expect(err).ToNot(HaveOccurred())
 
 	go func() {

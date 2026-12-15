@@ -63,6 +63,7 @@ import (
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	apiregistrationv1 "k8s.io/kube-aggregator/pkg/apis/apiregistration/v1"
 	addonv1alpha1 "open-cluster-management.io/api/addon/v1alpha1"
+	ocmclusterv1 "open-cluster-management.io/api/cluster/v1"
 	ctrl "sigs.k8s.io/controller-runtime"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/config"
@@ -117,6 +118,8 @@ func init() {
 	utilruntime.Must(operatorv1.AddToScheme(scheme))
 
 	utilruntime.Must(addonv1alpha1.AddToScheme(scheme))
+
+	utilruntime.Must(ocmclusterv1.AddToScheme(scheme))
 
 	// +kubebuilder:scaffold:scheme
 }
@@ -362,6 +365,14 @@ func main() {
 		OLMVersion:      olmVersion,
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "unable to create controller", "controller", "MultiClusterEngine")
+		os.Exit(1)
+	}
+
+	if err = (&controllers.CAPOATenantRegistrationReconciler{
+		Client:   mgr.GetClient(),
+		Recorder: mgr.GetEventRecorderFor("capoa-tenant-registration"),
+	}).SetupWithManager(mgr); err != nil {
+		setupLog.Error(err, "unable to create controller", "controller", "CAPOATenantRegistration")
 		os.Exit(1)
 	}
 

@@ -492,8 +492,10 @@ var _ = Describe("BackplaneConfig controller", func() {
 				Eventually(k8sClient.Get(ctx, types.NamespacedName{Name: "internalenginecomponents.multicluster.openshift.io"}, iecCRD)).Should(Succeed())
 
 				By("ensuring togglable components")
-				_, err := reconciler.ensureToggleableComponents(ctx, backplaneConfig)
-				Expect(err).To(BeNil())
+				Eventually(func() error {
+					_, err := reconciler.ensureToggleableComponents(ctx, backplaneConfig)
+					return err
+				}, timeout, interval).Should(Succeed())
 
 				By("ensuring each enabled component's CR is created")
 				for _, mcecomponent := range backplanev1.MCEComponents {
