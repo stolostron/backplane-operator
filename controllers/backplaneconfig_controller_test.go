@@ -2412,7 +2412,7 @@ func Test_isComponentExternallyManaged(t *testing.T) {
 			want:          false,
 		},
 		{
-			name: "preview component externally manages its stable component",
+			name: "CAPK preview component is externally managed",
 			mce: &backplanev1.MultiClusterEngine{
 				ObjectMeta: metav1.ObjectMeta{
 					Name: "test-mce",
@@ -2421,7 +2421,7 @@ func Test_isComponentExternallyManaged(t *testing.T) {
 					},
 				},
 			},
-			componentName: backplanev1.ClusterAPIProviderKubeVirt,
+			componentName: backplanev1.ClusterAPIProviderKubeVirtPreview,
 			want:          true,
 		},
 		{
@@ -2566,7 +2566,7 @@ func Test_ensureToggleableComponents_withExternallyManagedComponents(t *testing.
 		{Name: backplanev1.ClusterAPI, Enabled: true},
 		{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 		{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: true},
-		{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: true},
+		{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 		{Name: backplanev1.ClusterAPIProviderMetal, Enabled: true},
 		{Name: backplanev1.ClusterAPIProviderOA, Enabled: true},
 		{Name: backplanev1.LocalCluster, Enabled: true},
@@ -2732,7 +2732,7 @@ func Test_getDisabledComponentCRDSkipDirectories(t *testing.T) {
 							{Name: backplanev1.ClusterAPI, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: true},
-							{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: true},
+							{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderMetal, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderOA, Enabled: true},
 						},
@@ -2753,7 +2753,7 @@ func Test_getDisabledComponentCRDSkipDirectories(t *testing.T) {
 							{Name: backplanev1.ClusterAPI, Enabled: false},
 							{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: true},
-							{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: true},
+							{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderMetal, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderOA, Enabled: true},
 						},
@@ -2772,7 +2772,7 @@ func Test_getDisabledComponentCRDSkipDirectories(t *testing.T) {
 					Overrides: &backplanev1.Overrides{
 						Components: []backplanev1.ComponentConfig{
 							{Name: backplanev1.ClusterAPI, Enabled: false},
-							{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: false},
+							{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: false},
 							{Name: backplanev1.ClusterAPIProviderMetal, Enabled: false},
 							{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: true},
@@ -2803,7 +2803,7 @@ func Test_getDisabledComponentCRDSkipDirectories(t *testing.T) {
 						Components: []backplanev1.ComponentConfig{
 							{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: true},
-							{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: true},
+							{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderMetal, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderOA, Enabled: true},
 						},
@@ -2824,7 +2824,7 @@ func Test_getDisabledComponentCRDSkipDirectories(t *testing.T) {
 							{Name: backplanev1.ClusterAPI, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAWS, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderAzurePreview, Enabled: false},
-							{Name: backplanev1.ClusterAPIProviderKubeVirt, Enabled: true},
+							{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderMetal, Enabled: true},
 							{Name: backplanev1.ClusterAPIProviderOA, Enabled: true},
 						},
@@ -3387,7 +3387,7 @@ func Test_setDefaults_PrunesRemovedComponents(t *testing.T) {
 	}
 }
 
-func Test_setDefaults_PromotesCAPKPreviewAfterResolvingClusterAPI(t *testing.T) {
+func Test_setDefaults_PreservesCAPKPreviewAfterResolvingClusterAPI(t *testing.T) {
 	registerScheme()
 
 	previousDeployOnOCP := utils.DeployOnOCP()
@@ -3431,23 +3431,183 @@ func Test_setDefaults_PromotesCAPKPreviewAfterResolvingClusterAPI(t *testing.T) 
 	if !mce.Enabled(backplanev1.ClusterAPI) {
 		t.Fatal("enabled Cluster API preview should resolve an explicit stable false value")
 	}
-	if mce.ComponentPresent(backplanev1.ClusterAPIPreview) ||
-		mce.ComponentPresent(backplanev1.ClusterAPIProviderKubeVirtPreview) {
-		t.Fatal("preview components were not pruned")
+	if mce.ComponentPresent(backplanev1.ClusterAPIPreview) {
+		t.Fatal("Cluster API preview was not pruned")
 	}
-	stableConfig, exists := reconciler.getComponentConfig(
+	previewConfig, exists := reconciler.getComponentConfig(
 		mce.Spec.Overrides.Components,
-		backplanev1.ClusterAPIProviderKubeVirt,
+		backplanev1.ClusterAPIProviderKubeVirtPreview,
 	)
-	if !exists || !stableConfig.Enabled {
-		t.Fatal("CAPK preview preference was not transferred to the stable component")
+	if !exists || !previewConfig.Enabled {
+		t.Fatal("CAPK preview preference was not preserved")
 	}
-	if !reflect.DeepEqual(stableConfig.ConfigOverrides, previewOverrides) {
-		t.Fatalf("CAPK stable overrides = %+v, want %+v", stableConfig.ConfigOverrides, previewOverrides)
+	if !reflect.DeepEqual(previewConfig.ConfigOverrides, previewOverrides) {
+		t.Fatalf("CAPK preview overrides = %+v, want %+v", previewConfig.ConfigOverrides, previewOverrides)
 	}
 }
 
-func Test_setDefaults_PromotesProvidersWhenClusterAPIPreviewOverridesStableFalse(t *testing.T) {
+func Test_setDefaults_DisablesInvalidCAPKPreview(t *testing.T) {
+	registerScheme()
+
+	previousDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(false)
+	defer utils.SetDeployOnOCP(previousDeployOnOCP)
+
+	tests := []struct {
+		name        string
+		annotations map[string]string
+		components  []backplanev1.ComponentConfig
+	}{
+		{
+			name: "hosted mode disables CAPK",
+			annotations: map[string]string{
+				"deploymentmode": string(backplanev1.ModeHosted),
+			},
+			components: []backplanev1.ComponentConfig{
+				{Name: backplanev1.ClusterAPI, Enabled: true},
+				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
+			},
+		},
+		{
+			name: "disabled Cluster API disables CAPK",
+			components: []backplanev1.ComponentConfig{
+				{Name: backplanev1.ClusterAPI, Enabled: false},
+				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			mce := &backplanev1.MultiClusterEngine{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "capk-invalid-" + strings.ReplaceAll(test.name, " ", "-"),
+					Annotations: test.annotations,
+				},
+				Spec: backplanev1.MultiClusterEngineSpec{
+					TargetNamespace: "test-ns",
+					NetworkPolicies: &backplanev1.NetworkPoliciesConfig{Enabled: true},
+					Overrides:       &backplanev1.Overrides{Components: test.components},
+				},
+			}
+			fakeClient := fake.NewClientBuilder().
+				WithScheme(scheme.Scheme).
+				WithObjects(mce).
+				Build()
+			reconciler := &MultiClusterEngineReconciler{
+				Client:        fakeClient,
+				Scheme:        scheme.Scheme,
+				StatusManager: &status.StatusTracker{Client: fakeClient},
+			}
+
+			if _, err := reconciler.setDefaults(context.TODO(), mce); err != nil {
+				t.Fatalf("setDefaults() error = %v", err)
+			}
+			if mce.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+				t.Fatal("invalid CAPK preview specification was not disabled")
+			}
+		})
+	}
+}
+
+func Test_ensureToggleableComponents_DoesNotReconcileCAPKWhenUnavailable(t *testing.T) {
+	registerScheme()
+
+	externallyManaged := make([]string, 0, len(backplanev1.AllComponents)-1)
+	for _, component := range backplanev1.AllComponents {
+		if component != backplanev1.ClusterAPIProviderKubeVirtPreview {
+			externallyManaged = append(externallyManaged, component)
+		}
+	}
+	annotation, err := json.Marshal(externallyManaged)
+	if err != nil {
+		t.Fatalf("failed to encode externally managed components: %v", err)
+	}
+
+	tests := []struct {
+		name        string
+		annotations map[string]string
+		components  []backplanev1.ComponentConfig
+	}{
+		{
+			name: "hosted mode",
+			annotations: map[string]string{
+				"deploymentmode": string(backplanev1.ModeHosted),
+			},
+			components: []backplanev1.ComponentConfig{
+				{Name: backplanev1.ClusterAPI, Enabled: true},
+				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
+			},
+		},
+		{
+			name: "disabled Cluster API",
+			components: []backplanev1.ComponentConfig{
+				{Name: backplanev1.ClusterAPI, Enabled: false},
+				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			clusterVersion := &configv1.ClusterVersion{
+				ObjectMeta: metav1.ObjectMeta{Name: "version"},
+				Spec: configv1.ClusterVersionSpec{
+					Channel:   "stable-4.12",
+					ClusterID: "test-cluster-id",
+				},
+				Status: configv1.ClusterVersionStatus{
+					Capabilities: configv1.ClusterVersionCapabilitiesStatus{
+						EnabledCapabilities: []configv1.ClusterVersionCapability{"Console"},
+					},
+					History: []configv1.UpdateHistory{
+						{Version: "4.12.0"},
+					},
+				},
+			}
+			annotations := map[string]string{
+				utils.AnnotationExternallyManaged: string(annotation),
+			}
+			for key, value := range test.annotations {
+				annotations[key] = value
+			}
+			mce := &backplanev1.MultiClusterEngine{
+				ObjectMeta: metav1.ObjectMeta{
+					Name:        "capk-unavailable",
+					Annotations: annotations,
+				},
+				Spec: backplanev1.MultiClusterEngineSpec{
+					TargetNamespace: "test-ns",
+					NetworkPolicies: &backplanev1.NetworkPoliciesConfig{Enabled: true},
+					Overrides:       &backplanev1.Overrides{Components: test.components},
+				},
+			}
+			testClient := fake.NewClientBuilder().
+				WithScheme(scheme.Scheme).
+				WithObjects(mce, clusterVersion).
+				Build()
+			reconciler := &MultiClusterEngineReconciler{
+				Client:        testClient,
+				Scheme:        scheme.Scheme,
+				StatusManager: &status.StatusTracker{Client: testClient},
+			}
+
+			if _, err := reconciler.ensureToggleableComponents(context.TODO(), mce); err != nil {
+				t.Fatalf("ensureToggleableComponents() error = %v", err)
+			}
+			internalComponent := &backplanev1.InternalEngineComponent{}
+			err := testClient.Get(context.TODO(), types.NamespacedName{
+				Name:      backplanev1.ClusterAPIProviderKubeVirtPreview,
+				Namespace: mce.Spec.TargetNamespace,
+			}, internalComponent)
+			if !errors.IsNotFound(err) {
+				t.Fatalf("CAPK InternalEngineComponent reconcile result = %v, want not found", err)
+			}
+		})
+	}
+}
+
+func Test_setDefaults_DisablesCAPKPreviewWhenOmitted(t *testing.T) {
 	registerScheme()
 
 	previousDeployOnOCP := utils.DeployOnOCP()
@@ -3479,9 +3639,9 @@ func Test_setDefaults_PromotesProvidersWhenClusterAPIPreviewOverridesStableFalse
 		t.Fatalf("setDefaults() error = %v", err)
 	}
 	if !mce.Enabled(backplanev1.ClusterAPI) ||
-		!mce.Enabled(backplanev1.ClusterAPIProviderKubeVirt) ||
+		mce.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) ||
 		!mce.Enabled(backplanev1.ClusterAPIProviderOA) {
-		t.Fatal("Cluster API preview should resolve providers consistently with the final Cluster API state")
+		t.Fatal("Cluster API preview should not enable an omitted Tech Preview CAPK component")
 	}
 }
 
@@ -3716,7 +3876,7 @@ func Test_setDefaults_EnforcesClusterAPIExclusivityDisablesDependentProviders(t 
 	}
 	if conflict.Enabled(backplanev1.ClusterAPI) ||
 		conflict.Enabled(backplanev1.ClusterAPIProviderOA) ||
-		conflict.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
+		conflict.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
 		t.Fatal("losing MultiClusterEngine retained Cluster API or a dependent provider")
 	}
 }

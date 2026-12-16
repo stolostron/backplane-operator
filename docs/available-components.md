@@ -6,6 +6,7 @@
 | cert-manager-addon-preview       | Installs the OpenShift cert-manager operator on managed clusters through an OCM template add-on (Tech Preview).             | False   |
 | cluster-api-preview              | Provides capabilities for declaratively handling the Cluster API lifecycle from within a managment cluster                  | False   |
 | cluster-api-provider-aws-preview | Provides declarative, Kubernetes-style APIs to cluster creation, configuration and management.                              | False   |
+| cluster-api-provider-kubevirt-preview | Provides Cluster API infrastructure provisioning for KubeVirt tenant clusters (Tech Preview).                              | False   |
 | cluster-lifecycle                | Provides cluster management capabilities for {ocp-short} and {product-title-short} hub clusters.                            | True    |
 | cluster-manager                  | Manages various cluster-related operations within the cluster environment.                                                  | True    |
 | cluster-proxy-addon              | Automates the installation of apiserver-network-proxy on both hub and managed clusters using a reverse proxy server.        | True    |

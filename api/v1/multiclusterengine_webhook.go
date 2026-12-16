@@ -472,14 +472,10 @@ func (r *MultiClusterEngine) validateComponentDependencies() error {
 
 func componentDependencyViolations(mce *MultiClusterEngine) []componentDependencyViolation {
 	var violations []componentDependencyViolation
-	if IsInHostedMode(mce) && providerRequested(
-		mce,
-		ClusterAPIProviderKubeVirt,
-		ClusterAPIProviderKubeVirtPreview,
-	) {
+	if IsInHostedMode(mce) && mce.Enabled(ClusterAPIProviderKubeVirtPreview) {
 		violations = append(violations, componentDependencyViolation{
-			key: "cluster-api-provider-kubevirt:hosted",
-			err: fmt.Errorf("%w: cluster-api-provider-kubevirt cannot be enabled in hosted mode",
+			key: "cluster-api-provider-kubevirt-preview:hosted",
+			err: fmt.Errorf("%w: cluster-api-provider-kubevirt-preview cannot be enabled in hosted mode",
 				ErrInvalidComponent),
 		})
 	}
@@ -510,11 +506,11 @@ func componentDependencyViolations(mce *MultiClusterEngine) []componentDependenc
 			})
 		}
 	}
-	if providerRequested(mce, ClusterAPIProviderKubeVirt, ClusterAPIProviderKubeVirtPreview) &&
+	if mce.Enabled(ClusterAPIProviderKubeVirtPreview) &&
 		!mce.EffectiveDependencyEnabled(ClusterAPI) {
 		violations = append(violations, componentDependencyViolation{
-			key: "cluster-api-provider-kubevirt:cluster-api",
-			err: fmt.Errorf("%w: cluster-api-provider-kubevirt requires cluster-api to be enabled",
+			key: "cluster-api-provider-kubevirt-preview:cluster-api",
+			err: fmt.Errorf("%w: cluster-api-provider-kubevirt-preview requires cluster-api to be enabled",
 				ErrInvalidComponent),
 		})
 	}

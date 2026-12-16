@@ -1122,26 +1122,26 @@ func (r *MultiClusterEngineReconciler) fetchChartOrCRDPath(component string) str
 	}
 
 	chartDirs := map[string]string{
-		backplanev1.AssistedService:                toggle.AssistedServiceChartDir,
-		backplanev1.CertManagerAddonPreview:        toggle.CertManagerAddonChartDir,
-		backplanev1.ClusterAPI:                     clusterAPIChartLoc,
-		backplanev1.ClusterAPIProviderAWS:          toggle.ClusterAPIProviderAWSChartDir,
-		backplanev1.ClusterAPIProviderAzurePreview: clusterAPIAzureChartLoc,
-		backplanev1.ClusterAPIProviderKubeVirt:     toggle.ClusterAPIProviderKubeVirtChartDir,
-		backplanev1.ClusterAPIProviderMetal:        clusterAPIMetalChartLoc,
-		backplanev1.ClusterAPIProviderOA:           clusterAPIOAChartLoc,
-		backplanev1.ClusterLifecycle:               toggle.ClusterLifecycleChartDir,
-		backplanev1.ClusterManager:                 toggle.ClusterManagerChartDir,
-		backplanev1.ClusterPermission:              toggle.ClusterPermissionChartDir,
-		backplanev1.ClusterProxyAddon:              toggle.ClusterProxyAddonDir,
-		backplanev1.ConsoleMCE:                     toggle.ConsoleMCEChartsDir,
-		backplanev1.Discovery:                      toggle.DiscoveryChartDir,
-		backplanev1.FleetNavigation:                toggle.FleetNavigationChartDir,
-		backplanev1.Hive:                           toggle.HiveChartDir,
-		backplanev1.HyperShift:                     toggle.HyperShiftChartDir,
-		backplanev1.ImageBasedInstallOperator:      toggle.ImageBasedInstallOperatorChartDir,
-		backplanev1.ManagedServiceAccount:          toggle.ManagedServiceAccountChartDir,
-		backplanev1.ServerFoundation:               toggle.ServerFoundationChartDir,
+		backplanev1.AssistedService:                   toggle.AssistedServiceChartDir,
+		backplanev1.CertManagerAddonPreview:           toggle.CertManagerAddonChartDir,
+		backplanev1.ClusterAPI:                        clusterAPIChartLoc,
+		backplanev1.ClusterAPIProviderAWS:             toggle.ClusterAPIProviderAWSChartDir,
+		backplanev1.ClusterAPIProviderAzurePreview:    clusterAPIAzureChartLoc,
+		backplanev1.ClusterAPIProviderKubeVirtPreview: toggle.ClusterAPIProviderKubeVirtChartDir,
+		backplanev1.ClusterAPIProviderMetal:           clusterAPIMetalChartLoc,
+		backplanev1.ClusterAPIProviderOA:              clusterAPIOAChartLoc,
+		backplanev1.ClusterLifecycle:                  toggle.ClusterLifecycleChartDir,
+		backplanev1.ClusterManager:                    toggle.ClusterManagerChartDir,
+		backplanev1.ClusterPermission:                 toggle.ClusterPermissionChartDir,
+		backplanev1.ClusterProxyAddon:                 toggle.ClusterProxyAddonDir,
+		backplanev1.ConsoleMCE:                        toggle.ConsoleMCEChartsDir,
+		backplanev1.Discovery:                         toggle.DiscoveryChartDir,
+		backplanev1.FleetNavigation:                   toggle.FleetNavigationChartDir,
+		backplanev1.Hive:                              toggle.HiveChartDir,
+		backplanev1.HyperShift:                        toggle.HyperShiftChartDir,
+		backplanev1.ImageBasedInstallOperator:         toggle.ImageBasedInstallOperatorChartDir,
+		backplanev1.ManagedServiceAccount:             toggle.ManagedServiceAccountChartDir,
+		backplanev1.ServerFoundation:                  toggle.ServerFoundationChartDir,
 	}
 
 	if dir, exists := chartDirs[component]; exists {
@@ -1570,14 +1570,17 @@ func (r *MultiClusterEngineReconciler) ensureToggleableComponents(ctx context.Co
 			backplanev1.ClusterAPIProviderMetal)
 	}
 
-	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.ClusterAPIProviderKubeVirt) {
-		if backplaneConfig.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
+	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.ClusterAPIProviderKubeVirtPreview) {
+		capkRequested := backplaneConfig.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) &&
+			!backplanev1.IsInHostedMode(backplaneConfig) &&
+			backplaneConfig.EffectiveDependencyEnabled(backplanev1.ClusterAPI)
+		if capkRequested {
 			result, err = r.ensureClusterAPIProviderKubeVirt(ctx, backplaneConfig)
 			if result != (ctrl.Result{}) {
 				requeue = true
 			}
 			if err != nil {
-				errs[backplanev1.ClusterAPIProviderKubeVirt] = err
+				errs[backplanev1.ClusterAPIProviderKubeVirtPreview] = err
 			}
 		} else {
 			result, err = r.ensureNoClusterAPIProviderKubeVirt(ctx, backplaneConfig)
@@ -1585,12 +1588,12 @@ func (r *MultiClusterEngineReconciler) ensureToggleableComponents(ctx context.Co
 				requeue = true
 			}
 			if err != nil {
-				errs[backplanev1.ClusterAPIProviderKubeVirt] = err
+				errs[backplanev1.ClusterAPIProviderKubeVirtPreview] = err
 			}
 		}
 	} else {
 		log.Info(messages.SkippingExternallyManaged, "component",
-			backplanev1.ClusterAPIProviderKubeVirt)
+			backplanev1.ClusterAPIProviderKubeVirtPreview)
 	}
 
 	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.ClusterAPIProviderOA) {
@@ -1767,7 +1770,7 @@ func (r *MultiClusterEngineReconciler) getDisabledComponentCRDSkipDirectories(mc
 		backplanev1.ClusterAPI,
 		backplanev1.ClusterAPIProviderAWS,
 		backplanev1.ClusterAPIProviderAzurePreview,
-		backplanev1.ClusterAPIProviderKubeVirt,
+		backplanev1.ClusterAPIProviderKubeVirtPreview,
 		backplanev1.ClusterAPIProviderMetal,
 		backplanev1.ClusterAPIProviderOA,
 	}
@@ -2356,7 +2359,7 @@ func (r *MultiClusterEngineReconciler) ensureNoAllInternalEngineComponents(ctx c
 		backplanev1.ClusterAPI,
 		backplanev1.ClusterAPIProviderAWS,
 		backplanev1.ClusterAPIProviderAzurePreview,
-		backplanev1.ClusterAPIProviderKubeVirt,
+		backplanev1.ClusterAPIProviderKubeVirtPreview,
 		backplanev1.ClusterAPIProviderMetal,
 		backplanev1.ClusterAPIProviderOA,
 		backplanev1.ClusterLifecycle,
@@ -2754,6 +2757,10 @@ func (r *MultiClusterEngineReconciler) setDefaults(ctx context.Context, m *backp
 		updateNecessary = true
 	}
 
+	if r.normalizeClusterAPIProviderKubeVirt(m) {
+		updateNecessary = true
+	}
+
 	clusterAPIDisabled, err := r.enforceClusterAPIExclusivity(ctx, m)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -2848,6 +2855,21 @@ func (r *MultiClusterEngineReconciler) setDefaults(ctx context.Context, m *backp
 	}
 }
 
+func (r *MultiClusterEngineReconciler) normalizeClusterAPIProviderKubeVirt(
+	m *backplanev1.MultiClusterEngine,
+) bool {
+	if !m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+		return false
+	}
+	if !backplanev1.IsInHostedMode(m) &&
+		m.EffectiveDependencyEnabled(backplanev1.ClusterAPI) {
+		return false
+	}
+
+	m.Disable(backplanev1.ClusterAPIProviderKubeVirtPreview)
+	return true
+}
+
 func (r *MultiClusterEngineReconciler) promoteEnabledPreviewComponents(
 	m *backplanev1.MultiClusterEngine,
 ) bool {
@@ -2860,36 +2882,12 @@ func (r *MultiClusterEngineReconciler) promoteEnabledPreviewComponents(
 		if !exists || !utils.ShouldEnablePreviewStable(m, stable) {
 			continue
 		}
-		_, stableExists := r.getComponentConfig(m.Spec.Overrides.Components, stable)
 		if !m.Enabled(stable) {
 			m.Enable(stable)
 			updated = true
 		}
-		if preview == backplanev1.ClusterAPIProviderKubeVirtPreview &&
-			!stableExists && r.transferCAPKPreviewOverrides(m) {
-			updated = true
-		}
 	}
 	return updated
-}
-
-func (r *MultiClusterEngineReconciler) transferCAPKPreviewOverrides(
-	m *backplanev1.MultiClusterEngine,
-) bool {
-	previewConfig, exists := r.getComponentConfig(
-		m.Spec.Overrides.Components,
-		backplanev1.ClusterAPIProviderKubeVirtPreview,
-	)
-	if !exists {
-		return false
-	}
-	for i := range m.Spec.Overrides.Components {
-		if m.Spec.Overrides.Components[i].Name == backplanev1.ClusterAPIProviderKubeVirt {
-			m.Spec.Overrides.Components[i].ConfigOverrides = previewConfig.ConfigOverrides
-			return true
-		}
-	}
-	return false
 }
 
 /*
@@ -3007,7 +3005,6 @@ func (r *MultiClusterEngineReconciler) enforceClusterAPIExclusivity(
 		backplanev1.ClusterAPIPreview,
 		backplanev1.ClusterAPIProviderOA,
 		backplanev1.ClusterAPIProviderOAPreview,
-		backplanev1.ClusterAPIProviderKubeVirt,
 		backplanev1.ClusterAPIProviderKubeVirtPreview,
 	} {
 		m.Disable(component)
