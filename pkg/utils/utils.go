@@ -63,7 +63,6 @@ var onComponents = []string{
 	backplanev1.HyperShift,
 	backplanev1.ManagedServiceAccount,
 	backplanev1.ClusterAPI,
-	backplanev1.ClusterAPIProviderKubeVirt,
 	backplanev1.ClusterAPIProviderOA,
 	// backplanev1.ConsoleMCE, // determined by OCP version
 }
@@ -72,6 +71,7 @@ var offComponents = []string{
 	backplanev1.CertManagerAddonPreview,
 	backplanev1.ClusterAPIProviderAWS,
 	backplanev1.ClusterAPIProviderAzurePreview,
+	backplanev1.ClusterAPIProviderKubeVirtPreview,
 	backplanev1.ClusterAPIProviderMetal,
 	backplanev1.ImageBasedInstallOperator,
 }
@@ -120,12 +120,6 @@ func shouldEnableDefaultComponent(m *backplanev1.MultiClusterEngine, component s
 				ShouldEnablePreviewStable(m, backplanev1.ClusterAPI)
 		}
 		return ShouldEnablePreviewStable(m, backplanev1.ClusterAPI)
-	case backplanev1.ClusterAPIProviderKubeVirt:
-		if m.ComponentPresent(backplanev1.ClusterAPIProviderKubeVirtPreview) {
-			return m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) &&
-				ShouldEnablePreviewStable(m, backplanev1.ClusterAPIProviderKubeVirt)
-		}
-		return ShouldEnablePreviewStable(m, backplanev1.ClusterAPIProviderKubeVirt)
 	case backplanev1.ClusterAPIProviderOA:
 		if m.ComponentPresent(backplanev1.ClusterAPIProviderOAPreview) &&
 			!m.Enabled(backplanev1.ClusterAPIProviderOAPreview) {
@@ -144,9 +138,6 @@ func ShouldEnablePreviewStable(m *backplanev1.MultiClusterEngine, stable string)
 	switch stable {
 	case backplanev1.ClusterAPI:
 		return !backplanev1.IsInHostedMode(m)
-	case backplanev1.ClusterAPIProviderKubeVirt:
-		return !backplanev1.IsInHostedMode(m) &&
-			m.EffectiveDependencyEnabled(backplanev1.ClusterAPI)
 	case backplanev1.ClusterAPIProviderOA:
 		return !backplanev1.IsInHostedMode(m) &&
 			m.EffectiveDependencyEnabled(backplanev1.ClusterAPI) &&
@@ -602,7 +593,7 @@ func ComponentCRDDirectories(component string) []string {
 		return []string{backplanev1.AssistedServiceCRDDir}
 	case backplanev1.ClusterAPIProviderAWS, backplanev1.ClusterAPIProviderAWSPreview:
 		return []string{backplanev1.ClusterAPIProviderAWSCRDDir}
-	case backplanev1.ClusterAPIProviderKubeVirt, backplanev1.ClusterAPIProviderKubeVirtPreview:
+	case backplanev1.ClusterAPIProviderKubeVirtPreview:
 		return []string{backplanev1.ClusterAPIProviderKubeVirtCRDDir}
 	case backplanev1.ClusterLifecycle:
 		return []string{backplanev1.ClusterLifecycleCRDDir}
