@@ -1,11 +1,11 @@
 {
   "4.19": {
     "tag": "mce-2.17__v4.19__backplane-rhel9-operator",
-    "digest": "sha256:2e49882e915b5d3db11b2f777bf8429acce182bdeaaf58880294d748c45035c9",
-    "last_modified": "Tue, 15 Dec 2026 09:28:37 -0000",
-    "start_ts": 1797326917,
-    "nvr": "backplane-operator-fbc-2.17.6-20261215091156.ocp4.19",
-    "build_date": "2026-12-15T09:18:10Z",
+    "digest": "sha256:05424bf6f51a1b842ef3291f5d16777076139b2105ebed8f7ce69f9761965c77",
+    "last_modified": "Tue, 15 Dec 2026 20:10:38 -0000",
+    "start_ts": 1797365438,
+    "nvr": "backplane-operator-fbc-2.17.6-20261215174254.ocp4.19",
+    "build_date": "2026-12-15T20:00:00Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
     "commit_id": "698bf45516a65fb23f2ca13e1018db243ea8918a"
   },
