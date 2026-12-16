@@ -27,9 +27,9 @@ func Test_utils(t *testing.T) {
 	}
 	if !m.Enabled(backplanev1.ClusterAPI) ||
 		!m.Enabled(backplanev1.ClusterAPIProviderOA) ||
-		!m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) ||
+		m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) ||
 		!m.Enabled(backplanev1.AssistedService) {
-		t.Error("CAPOA KubeVirt dependencies are not enabled by default")
+		t.Error("CAPOA dependencies are not enabled and CAPK is not disabled by default")
 	}
 
 	os.Setenv("NO_PROXY", "test")
@@ -85,8 +85,8 @@ func TestSetDefaultComponentsRespectsDisabledDependencies(t *testing.T) {
 				{Name: backplanev1.ClusterAPI, Enabled: false},
 			},
 			check: func(m *backplanev1.MultiClusterEngine) error {
-				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
-					return fmt.Errorf("ClusterAPIProviderKubeVirt should default to disabled")
+				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+					return fmt.Errorf("ClusterAPIProviderKubeVirtPreview should default to disabled")
 				}
 				if m.Enabled(backplanev1.ClusterAPIProviderOA) {
 					return fmt.Errorf("ClusterAPIProviderOA should default to disabled")
@@ -116,8 +116,8 @@ func TestSetDefaultComponentsRespectsDisabledDependencies(t *testing.T) {
 				if m.Enabled(backplanev1.ClusterAPI) {
 					return fmt.Errorf("ClusterAPI should default to disabled in hosted mode")
 				}
-				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
-					return fmt.Errorf("ClusterAPIProviderKubeVirt should default to disabled in hosted mode")
+				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+					return fmt.Errorf("ClusterAPIProviderKubeVirtPreview should default to disabled in hosted mode")
 				}
 				if m.Enabled(backplanev1.ClusterAPIProviderOA) {
 					return fmt.Errorf("ClusterAPIProviderOA should default to disabled in hosted mode")
@@ -135,7 +135,7 @@ func TestSetDefaultComponentsRespectsDisabledDependencies(t *testing.T) {
 					return fmt.Errorf("ClusterAPI should transfer the preview preference")
 				}
 				if m.Enabled(backplanev1.ClusterAPI) ||
-					m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) ||
+					m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) ||
 					m.Enabled(backplanev1.ClusterAPIProviderOA) {
 					return fmt.Errorf("ClusterAPI and its providers should honor a disabled preview component")
 				}
@@ -143,28 +143,25 @@ func TestSetDefaultComponentsRespectsDisabledDependencies(t *testing.T) {
 			},
 		},
 		{
-			name: "Disabled KubeVirt preview disables stable provider",
+			name: "Disabled KubeVirt preview remains disabled",
 			components: []backplanev1.ComponentConfig{
 				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: false},
 			},
 			check: func(m *backplanev1.MultiClusterEngine) error {
-				if !m.ComponentPresent(backplanev1.ClusterAPIProviderKubeVirt) {
-					return fmt.Errorf("ClusterAPIProviderKubeVirt should transfer the preview preference")
-				}
-				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
-					return fmt.Errorf("ClusterAPIProviderKubeVirt should honor a disabled preview component")
+				if m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+					return fmt.Errorf("ClusterAPIProviderKubeVirtPreview should remain disabled")
 				}
 				return nil
 			},
 		},
 		{
-			name: "Enabled KubeVirt preview enables stable provider",
+			name: "Enabled KubeVirt preview remains enabled",
 			components: []backplanev1.ComponentConfig{
 				{Name: backplanev1.ClusterAPIProviderKubeVirtPreview, Enabled: true},
 			},
 			check: func(m *backplanev1.MultiClusterEngine) error {
-				if !m.Enabled(backplanev1.ClusterAPIProviderKubeVirt) {
-					return fmt.Errorf("ClusterAPIProviderKubeVirt should honor an enabled preview component")
+				if !m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+					return fmt.Errorf("ClusterAPIProviderKubeVirtPreview should remain enabled")
 				}
 				return nil
 			},
@@ -640,6 +637,7 @@ func TestComponentCRDDirectories_AllComponents(t *testing.T) {
 		backplanev1.ClusterAPIProviderAWSPreview,
 		backplanev1.ClusterAPIProviderAzure,
 		backplanev1.ClusterAPIProviderAzurePreview,
+		backplanev1.ClusterAPIProviderKubeVirtPreview,
 		backplanev1.ClusterAPIProviderMetal,
 		backplanev1.ClusterAPIProviderMetalPreview,
 		backplanev1.ClusterAPIProviderOA,
@@ -688,6 +686,7 @@ func TestComponentCRDDirectories_AllComponents(t *testing.T) {
 		backplanev1.AssistedService,
 		backplanev1.ClusterAPIProviderAWS,
 		backplanev1.ClusterAPIProviderAWSPreview,
+		backplanev1.ClusterAPIProviderKubeVirtPreview,
 		backplanev1.ClusterLifecycle,
 		backplanev1.ClusterManager,
 		backplanev1.ClusterProxyAddon,
