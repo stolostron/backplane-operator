@@ -1,52 +1,52 @@
 {
   "4.17": {
     "tag": "mce-2.10__v4.17__backplane-rhel9-operator",
-    "digest": "sha256:619c78054dc751f5c58c83a6c54005c3c32de68d4c881482f170b6b02fc18ca4",
-    "last_modified": "Mon, 14 Dec 2026 08:30:24 -0000",
-    "start_ts": 1797237024,
-    "nvr": "backplane-operator-fbc-2.10.9-20261214053115.ocp4.17",
-    "build_date": "2026-12-14T08:18:13Z",
+    "digest": "sha256:733a0e5f4674f3a4ec122ca81a004e7cc31135fc09310b6a73a030978a3a83bc",
+    "last_modified": "Wed, 16 Dec 2026 10:38:47 -0000",
+    "start_ts": 1797417527,
+    "nvr": "backplane-operator-fbc-2.10.9-20261216102344.ocp4.17",
+    "build_date": "2026-12-16T10:29:17Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
-    "commit_id": "7e6ddaf4704d9ffb815c666f03cf7eaa8ea8eabd"
+    "commit_id": "408a94cb3ef6966d9c518b2c9e81500f133e15ba"
   },
   "4.18": {
     "tag": "mce-2.10__v4.18__backplane-rhel9-operator",
-    "digest": "sha256:c6119a92d31171888d0d0bc2b4195a60e841a1c341356d5371bbd0f83c2b3f0f",
-    "last_modified": "Mon, 14 Dec 2026 10:02:08 -0000",
-    "start_ts": 1797242528,
-    "nvr": "backplane-operator-fbc-2.10.9-20261214053113.ocp4.18",
-    "build_date": "2026-12-14T09:52:09Z",
+    "digest": "sha256:4c4e160bff6b22e9697f07e5f73681442dc87a5c66cb61b2dc21c74848297e02",
+    "last_modified": "Wed, 16 Dec 2026 15:30:41 -0000",
+    "start_ts": 1797435041,
+    "nvr": "backplane-operator-fbc-2.10.9-20261216145440.ocp4.18",
+    "build_date": "2026-12-16T15:20:29Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
-    "commit_id": "7e6ddaf4704d9ffb815c666f03cf7eaa8ea8eabd"
+    "commit_id": "408a94cb3ef6966d9c518b2c9e81500f133e15ba"
   },
   "4.19": {
     "tag": "mce-2.10__v4.19__backplane-rhel9-operator",
-    "digest": "sha256:16bbda888d86ecb419b9a03b00c6d70f3fbb399837f82545f62b02f5be39f303",
-    "last_modified": "Mon, 14 Dec 2026 09:46:06 -0000",
-    "start_ts": 1797241566,
-    "nvr": "backplane-operator-fbc-2.10.9-20261214053119.ocp4.19",
-    "build_date": "2026-12-14T09:34:23Z",
+    "digest": "sha256:9c663c2134e5b685b2e71b0ef3d7d91c996690842a2b7ee43cd9b422ad558cbf",
+    "last_modified": "Wed, 16 Dec 2026 10:40:02 -0000",
+    "start_ts": 1797417602,
+    "nvr": "backplane-operator-fbc-2.10.9-20261216102412.ocp4.19",
+    "build_date": "2026-12-16T10:30:24Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
-    "commit_id": "7e6ddaf4704d9ffb815c666f03cf7eaa8ea8eabd"
+    "commit_id": "408a94cb3ef6966d9c518b2c9e81500f133e15ba"
   },
   "4.20": {
     "tag": "mce-2.10__v4.20__backplane-rhel9-operator",
-    "digest": "sha256:06784ce88582a161b04b0d18b51fd563d00ee417b7557277ae15113e68c9cda0",
-    "last_modified": "Mon, 14 Dec 2026 09:52:50 -0000",
-    "start_ts": 1797241970,
-    "nvr": "backplane-operator-fbc-2.10.9-20261214054004.ocp4.20",
-    "build_date": "2026-12-14T09:42:25Z",
+    "digest": "sha256:30c2a18c4b253dc014fd8a228c11cfe4bd719ac600305bba84547fe2ec815d57",
+    "last_modified": "Wed, 16 Dec 2026 10:39:50 -0000",
+    "start_ts": 1797417590,
+    "nvr": "backplane-operator-fbc-2.10.9-20261216102413.ocp4.20",
+    "build_date": "2026-12-16T10:30:13Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
-    "commit_id": "7e6ddaf4704d9ffb815c666f03cf7eaa8ea8eabd"
+    "commit_id": "408a94cb3ef6966d9c518b2c9e81500f133e15ba"
   },
   "4.21": {
     "tag": "mce-2.10__v4.21__backplane-rhel9-operator",
-    "digest": "sha256:bd04f9259649925072f24e208cf5d74fa2b597c2b84878a8161003120dc9402a",
-    "last_modified": "Mon, 14 Dec 2026 09:27:21 -0000",
-    "start_ts": 1797240441,
-    "nvr": "backplane-operator-fbc-2.10.9-20261214053116.ocp4.21",
-    "build_date": "2026-12-14T09:16:45Z",
+    "digest": "sha256:b7744d4a6bfe01012e6a26ccf307f6d6b555d3a8410c332796d1adeffe64807f",
+    "last_modified": "Wed, 16 Dec 2026 10:39:27 -0000",
+    "start_ts": 1797417567,
+    "nvr": "backplane-operator-fbc-2.10.9-20261216102425.ocp4.21",
+    "build_date": "2026-12-16T10:29:45Z",
     "source_repo": "https://github.com/stolostron/backplane-operator",
-    "commit_id": "7e6ddaf4704d9ffb815c666f03cf7eaa8ea8eabd"
+    "commit_id": "408a94cb3ef6966d9c518b2c9e81500f133e15ba"
   }
 }
