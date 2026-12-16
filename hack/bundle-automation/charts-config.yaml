@@ -1,9 +1,9 @@
-mce-release-version: '5.1'
+mce-release-version: '5.2'
 components:
   - repo_name: "cert-manager-addon"
     github_ref: "https://github.com/stolostron/cert-manager-addon.git"
-    # NOTE: backplane-5.1 does not exist yet in stolostron/cert-manager-addon (only main);
-    # switch this back to "backplane-5.1" once that release branch is cut, and regenerate.
+    # NOTE: backplane-5.2 does not exist yet in stolostron/cert-manager-addon (only main);
+    # switch this to "backplane-5.2" once that release branch is cut, and regenerate.
     branch: "main"
     charts:
       - name: "cert-manager-addon"
@@ -24,7 +24,7 @@ components:
 
   - repo_name: "managed-serviceaccount"
     github_ref: "https://github.com/stolostron/managed-serviceaccount.git"
-    branch: "backplane-5.1"
+    branch: "backplane-5.2"
     charts:
       - name: "managed-serviceaccount"
         chart-path: "charts/managed-serviceaccount"
@@ -43,7 +43,7 @@ components:
 
   - repo_name: "cluster-api-installer"
     github_ref: "https://github.com/stolostron/cluster-api-installer.git"
-    branch: "backplane-5.1"
+    branch: "backplane-5.2"
     charts:
       - name: "cluster-api"
         chart-path: "charts/cluster-api"
@@ -135,7 +135,7 @@ components:
 
   - repo_name: "cluster-api-installer-k8s"
     github_ref: "https://github.com/stolostron/cluster-api-installer.git"
-    branch: "backplane-5.1"
+    branch: "backplane-5.2"
     charts:
       - name: "cluster-api-k8s"
         chart-path: "charts/cluster-api-k8s"

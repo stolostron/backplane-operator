@@ -2,8 +2,8 @@
 updates:
 - file: "manifests/multicluster-engine.clusterserviceversion.yaml"
   update_list:
-  - search: "5.1.0"
-    replace: "5.1.0"
+  - search: "5.2.0"
+    replace: "5.2.0"
 external-images:
 # OSE images are OCP 5.1 payload images. Keep them on the stage registry
 # in the openshift5 namespace until that payload is published to production.
