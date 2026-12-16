@@ -32,7 +32,7 @@ func TestValidateComponentDependencies(t *testing.T) {
 		{
 			name: "KubeVirt provider accepts omitted CAPI default",
 			components: []ComponentConfig{
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 			},
 		},
 		{
@@ -46,7 +46,7 @@ func TestValidateComponentDependencies(t *testing.T) {
 			components: []ComponentConfig{
 				{Name: ClusterAPI, Enabled: true},
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: AssistedService, Enabled: true},
 				{Name: HyperShift, Enabled: true},
 				{Name: HypershiftLocalHosting, Enabled: true},
@@ -65,7 +65,7 @@ func TestValidateComponentDependencies(t *testing.T) {
 			name: "Dependency-aware defaults remain valid when CAPI is disabled",
 			components: []ComponentConfig{
 				{Name: ClusterAPI, Enabled: false},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: false},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: false},
 				{Name: ClusterAPIProviderOA, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
@@ -91,10 +91,10 @@ func TestValidateComponentDependencies(t *testing.T) {
 		{
 			name: "CAPK requires CAPI",
 			components: []ComponentConfig{
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 			},
-			wantErr: "cluster-api-provider-kubevirt requires cluster-api",
+			wantErr: "cluster-api-provider-kubevirt-preview requires cluster-api",
 		},
 		{
 			name: "CAPK preview requires CAPI",
@@ -102,7 +102,7 @@ func TestValidateComponentDependencies(t *testing.T) {
 				{Name: ClusterAPIPreview, Enabled: false},
 				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 			},
-			wantErr: "cluster-api-provider-kubevirt requires cluster-api",
+			wantErr: "cluster-api-provider-kubevirt-preview requires cluster-api",
 		},
 		{
 			name: "CAPK preview accepts enabled Cluster API preview overriding disabled stable",
@@ -116,10 +116,10 @@ func TestValidateComponentDependencies(t *testing.T) {
 			name: "CAPK respects a disabled Cluster API preview default",
 			components: []ComponentConfig{
 				{Name: ClusterAPIPreview, Enabled: false},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: AssistedService, Enabled: true},
 			},
-			wantErr: "cluster-api-provider-kubevirt requires cluster-api",
+			wantErr: "cluster-api-provider-kubevirt-preview requires cluster-api",
 		},
 		{
 			name: "Hosted mode rejects CAPK",
@@ -128,9 +128,9 @@ func TestValidateComponentDependencies(t *testing.T) {
 			},
 			components: []ComponentConfig{
 				{Name: ClusterAPI, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 			},
-			wantErr: "cluster-api-provider-kubevirt cannot be enabled in hosted mode",
+			wantErr: "cluster-api-provider-kubevirt-preview cannot be enabled in hosted mode",
 		},
 		{
 			name: "Hosted mode rejects CAPK preview",
@@ -140,7 +140,7 @@ func TestValidateComponentDependencies(t *testing.T) {
 			components: []ComponentConfig{
 				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 			},
-			wantErr: "cluster-api-provider-kubevirt cannot be enabled in hosted mode",
+			wantErr: "cluster-api-provider-kubevirt-preview cannot be enabled in hosted mode",
 		},
 		{
 			name: "Hosted mode rejects CAPOA",
@@ -280,7 +280,7 @@ func TestEffectiveDependencyEnabled(t *testing.T) {
 func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 	invalidComponents := []ComponentConfig{
 		{Name: ClusterAPIProviderOA, Enabled: true},
-		{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+		{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 		{Name: ClusterAPI, Enabled: false},
 		{Name: AssistedService, Enabled: true},
 	}
@@ -315,7 +315,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 				{Name: ClusterAPIProviderOA, Enabled: true, ConfigOverrides: ConfigOverride{
 					Deployments: []DeploymentConfig{{Name: "capoa-controlplane-controller-manager"}},
 				}},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
@@ -330,7 +330,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 			},
 			new: []ComponentConfig{
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: false},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: false},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
@@ -345,7 +345,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 			},
 			new: []ComponentConfig{
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: true},
 				{Name: AssistedService, Enabled: false},
 			},
@@ -360,7 +360,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 			},
 			new: []ComponentConfig{
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
@@ -371,7 +371,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 			name: "Disabled provider enablement changes are rejected",
 			old: []ComponentConfig{
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: false, ConfigOverrides: ConfigOverride{
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: false, ConfigOverrides: ConfigOverride{
 					Deployments: []DeploymentConfig{{Name: "mce-capk-controller-manager"}},
 				}},
 				{Name: ClusterAPI, Enabled: false},
@@ -379,7 +379,7 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 			},
 			new: []ComponentConfig{
 				{Name: ClusterAPIProviderOA, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
@@ -389,13 +389,13 @@ func TestValidateUpdateComponentDependencyCompatibility(t *testing.T) {
 		{
 			name: "Disabled provider preview enablement changes are rejected",
 			old: []ComponentConfig{
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
 			new: []ComponentConfig{
 				{Name: ClusterAPIProviderOAPreview, Enabled: true},
-				{Name: ClusterAPIProviderKubeVirt, Enabled: true},
+				{Name: ClusterAPIProviderKubeVirtPreview, Enabled: true},
 				{Name: ClusterAPI, Enabled: false},
 				{Name: AssistedService, Enabled: true},
 			},
