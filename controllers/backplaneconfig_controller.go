@@ -1571,7 +1571,10 @@ func (r *MultiClusterEngineReconciler) ensureToggleableComponents(ctx context.Co
 	}
 
 	if !r.isComponentExternallyManaged(backplaneConfig, backplanev1.ClusterAPIProviderKubeVirtPreview) {
-		if backplaneConfig.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+		capkRequested := backplaneConfig.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) &&
+			!backplanev1.IsInHostedMode(backplaneConfig) &&
+			backplaneConfig.EffectiveDependencyEnabled(backplanev1.ClusterAPI)
+		if capkRequested {
 			result, err = r.ensureClusterAPIProviderKubeVirt(ctx, backplaneConfig)
 			if result != (ctrl.Result{}) {
 				requeue = true
@@ -2754,6 +2757,10 @@ func (r *MultiClusterEngineReconciler) setDefaults(ctx context.Context, m *backp
 		updateNecessary = true
 	}
 
+	if r.normalizeClusterAPIProviderKubeVirt(m) {
+		updateNecessary = true
+	}
+
 	clusterAPIDisabled, err := r.enforceClusterAPIExclusivity(ctx, m)
 	if err != nil {
 		return ctrl.Result{}, err
@@ -2846,6 +2853,21 @@ func (r *MultiClusterEngineReconciler) setDefaults(ctx context.Context, m *backp
 	} else {
 		return ctrl.Result{}, nil
 	}
+}
+
+func (r *MultiClusterEngineReconciler) normalizeClusterAPIProviderKubeVirt(
+	m *backplanev1.MultiClusterEngine,
+) bool {
+	if !m.Enabled(backplanev1.ClusterAPIProviderKubeVirtPreview) {
+		return false
+	}
+	if !backplanev1.IsInHostedMode(m) &&
+		m.EffectiveDependencyEnabled(backplanev1.ClusterAPI) {
+		return false
+	}
+
+	m.Disable(backplanev1.ClusterAPIProviderKubeVirtPreview)
+	return true
 }
 
 func (r *MultiClusterEngineReconciler) promoteEnabledPreviewComponents(
