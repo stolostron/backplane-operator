@@ -367,6 +367,9 @@ func TestMCEAggregateRolesDoNotExpandDefaultRoles(t *testing.T) {
 				labels := template.GetLabels()
 				if _, expected := wantRoles[name]; expected {
 					wantRoles[name] = true
+					if labels["backplaneconfig.name"] != backplaneConfig.Name {
+						t.Errorf("ClusterRole %q lost its backplane configuration ownership label", name)
+					}
 				}
 
 				for _, label := range []string{
