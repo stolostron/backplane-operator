@@ -59,9 +59,19 @@ A `StatusTracker` aggregates per-component `StatusReporter`s plus conditions to 
 
 Registers schemes for OCP, Hive, OLM, OCM, and Prometheus APIs; detects
 OpenShift and fetches the cluster's TLS security profile to configure the
-webhook server; detects OLM v0 vs v1; pre-applies all component CRDs from
-embedded templates (skipping CRDs marked to be ignored); wires the
-reconciler and, on non-OpenShift, the serving-cert controllers.
+webhook server's minimum TLS version, cipher suites, and, when enabled for the
+current OpenShift version, supported groups. During ClusterManager
+reconciliation, `pkg/rendering/renderer.go` publishes the profile in the
+`ocm-tls-profile` ConfigMap, including original IANA group names. The webhook
+reads profile and gate status at startup. Transient gate-read failures keep
+profile TLS settings but use Go's default groups; reconciliation preserves
+existing TLS ConfigMaps and retries. Missing ConfigMaps receive a fallback.
+Detailed fallback, FIPS, and ConfigMap-consumer behavior is documented in the
+[TLS profile integration spec](docs/specs/SPEC_TLS_PROFILE.md).
+
+Startup also detects OLM v0 vs v1; pre-applies all component CRDs from embedded
+templates (skipping CRDs marked to be ignored); and wires the reconciler and,
+on non-OpenShift, the serving-cert controllers.
 
 ### Reconcile loop (`controllers/backplaneconfig_controller.go`)
 

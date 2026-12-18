@@ -488,26 +488,28 @@ var _ = Describe("BackplaneConfig controller", func() {
 				By("ensuring the InternalEngineComponent CRD is created")
 				ctx := context.Background()
 				iecCRD := &apixv1.CustomResourceDefinition{}
+				Eventually(func() error {
+					return k8sClient.Get(ctx, types.NamespacedName{Name: "internalenginecomponents.multicluster.openshift.io"}, iecCRD)
+				}, timeout, interval).Should(Succeed())
 
-				Eventually(k8sClient.Get(ctx, types.NamespacedName{Name: "internalenginecomponents.multicluster.openshift.io"}, iecCRD)).Should(Succeed())
-
-				By("ensuring togglable components")
-				_, err := reconciler.ensureToggleableComponents(ctx, backplaneConfig)
-				Expect(err).To(BeNil())
-
-				By("ensuring each enabled component's CR is created")
+				By("waiting for the controller to create each enabled component's CR")
 				for _, mcecomponent := range backplanev1.MCEComponents {
 					if backplaneConfig.Enabled(mcecomponent) {
 						By(fmt.Sprintf("ensuring %s CR is created", mcecomponent))
-						Eventually(k8sClient.Get(ctx, types.NamespacedName{Name: mcecomponent, Namespace: backplaneConfig.Spec.TargetNamespace}, &backplanev1.InternalEngineComponent{})).Should(Succeed())
+						Eventually(func() error {
+							return k8sClient.Get(ctx, types.NamespacedName{Name: mcecomponent, Namespace: backplaneConfig.Spec.TargetNamespace}, &backplanev1.InternalEngineComponent{})
+						}, timeout, interval).Should(Succeed())
 					}
 				}
 
-				By("ensuring each disabled component's CR is not present")
+				By("ensuring each disabled component's CR remains absent")
 				for _, mcecomponent := range backplanev1.MCEComponents {
 					if !backplaneConfig.Enabled(mcecomponent) {
 						By(fmt.Sprintf("ensuring %s CR is not present", mcecomponent))
-						Eventually(k8sClient.Get(ctx, types.NamespacedName{Name: mcecomponent, Namespace: backplaneConfig.Spec.TargetNamespace}, &backplanev1.InternalEngineComponent{})).Should(Not(Succeed()))
+						Consistently(func() bool {
+							err := k8sClient.Get(ctx, types.NamespacedName{Name: mcecomponent, Namespace: backplaneConfig.Spec.TargetNamespace}, &backplanev1.InternalEngineComponent{})
+							return errors.IsNotFound(err)
+						}, time.Second, interval).Should(BeTrue())
 					}
 				}
 
