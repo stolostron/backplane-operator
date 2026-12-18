@@ -291,6 +291,108 @@ func TestRender(t *testing.T) {
 
 }
 
+func TestMCEAggregateRolesDoNotExpandDefaultRoles(t *testing.T) {
+	t.Setenv("DIRECTORY_OVERRIDE", "../../")
+	t.Setenv("ACM_HUB_OCP_VERSION", "5.0.5")
+	t.Setenv("ACM_CLUSTER_INGRESS_DOMAIN", "example.com")
+	t.Setenv("POD_NAMESPACE", "default")
+	originalDeployOnOCP := utils.DeployOnOCP()
+	utils.SetDeployOnOCP(true)
+	t.Cleanup(func() { utils.SetDeployOnOCP(originalDeployOnOCP) })
+
+	backplaneConfig := &backplane.MultiClusterEngine{
+		ObjectMeta: metav1.ObjectMeta{Name: "testBackplane"},
+		Spec: backplane.MultiClusterEngineSpec{
+			TargetNamespace: "default",
+			NetworkPolicies: &backplane.NetworkPoliciesConfig{Enabled: true},
+		},
+	}
+	images := map[string]string{}
+	for _, image := range utils.GetTestImages() {
+		images[image] = "quay.io/test/test:Test"
+	}
+
+	charts := []struct {
+		path      string
+		allCharts bool
+	}{
+		{path: AlwaysChartsDir, allCharts: true},
+		{path: "pkg/templates/charts/toggle/server-foundation"},
+		{path: "pkg/templates/charts/toggle/console-mce"},
+	}
+
+	wantRoles := map[string]bool{
+		"multicluster-engine:assisted-installer:admin-aggregate":              false,
+		"multicluster-engine:cluster-lifecycle:admin-aggregate":               false,
+		"multicluster-engine:discovery:admin-aggregate":                       false,
+		"multicluster-engine:managed-serviceaccount:admin-aggregate":          false,
+		"multicluster-engine:assisted-installer:edit-aggregate":               false,
+		"multicluster-engine:cluster-lifecycle:edit-aggregate":                false,
+		"multicluster-engine:discovery:edit-aggregate":                        false,
+		"multicluster-engine:managed-serviceaccount:edit-aggregate":           false,
+		"multicluster-engine:assisted-installer:view-aggregate":               false,
+		"multicluster-engine:cluster-lifecycle:view-aggregate":                false,
+		"multicluster-engine:discovery:view-aggregate":                        false,
+		"multicluster-engine:managed-serviceaccount:view-aggregate":           false,
+		"server-foundation-inject-admin":                                      false,
+		"server-foundation-inject-view":                                       false,
+		"open-cluster-management:console:aggregate-clusterimagesets-readonly": false,
+	}
+	wantClusterManagerAdmin := map[string]bool{
+		"multicluster-engine:assisted-installer:admin-aggregate":     true,
+		"multicluster-engine:cluster-lifecycle:admin-aggregate":      true,
+		"multicluster-engine:discovery:admin-aggregate":              true,
+		"multicluster-engine:managed-serviceaccount:admin-aggregate": true,
+	}
+
+	for _, chart := range charts {
+		t.Run(chart.path, func(t *testing.T) {
+			var templates []*unstructured.Unstructured
+			var errs []error
+			if chart.allCharts {
+				templates, errs = RenderCharts(chart.path, backplaneConfig, images, map[string]string{})
+			} else {
+				templates, errs = RenderChart(chart.path, backplaneConfig, images, map[string]string{})
+			}
+			if len(errs) > 0 {
+				t.Fatalf("failed to render chart: %v", errs)
+			}
+
+			for _, template := range templates {
+				if template.GetKind() != "ClusterRole" {
+					continue
+				}
+
+				name := template.GetName()
+				labels := template.GetLabels()
+				if _, expected := wantRoles[name]; expected {
+					wantRoles[name] = true
+				}
+
+				for _, label := range []string{
+					"rbac.authorization.k8s.io/aggregate-to-admin",
+					"rbac.authorization.k8s.io/aggregate-to-edit",
+					"rbac.authorization.k8s.io/aggregate-to-view",
+				} {
+					if labels[label] == "true" {
+						t.Errorf("ClusterRole %q unexpectedly aggregates into a default role via %s", name, label)
+					}
+				}
+
+				if wantClusterManagerAdmin[name] && labels["rbac.authorization.k8s.io/aggregate-to-ocm-cluster-manager-admin"] != "true" {
+					t.Errorf("ClusterRole %q no longer aggregates into the dedicated cluster-manager-admin role", name)
+				}
+			}
+		})
+	}
+
+	for name, rendered := range wantRoles {
+		if !rendered {
+			t.Errorf("expected aggregate ClusterRole %q was not rendered", name)
+		}
+	}
+}
+
 func TestClusterProxyManagedProxyConfigurationArgs(t *testing.T) {
 	t.Setenv("DIRECTORY_OVERRIDE", "../../")
 	t.Setenv("ACM_HUB_OCP_VERSION", "4.12.0")
