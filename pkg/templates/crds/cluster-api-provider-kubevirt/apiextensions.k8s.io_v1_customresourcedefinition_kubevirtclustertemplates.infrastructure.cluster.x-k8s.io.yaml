@@ -79,6 +79,7 @@ spec:
 
                       In future versions, controller-tools@v2 might allow overriding the type and validation for embedded
                       types. When that happens, this hack should be revisited.
+                    minProperties: 1
                     properties:
                       annotations:
                         additionalProperties:
@@ -133,18 +134,8 @@ spec:
                               When infraClusterSecretRef is used, ControlPlaneService take the kubeconfig namespace by default if metadata.namespace is not specified.
                               This field is optional.
                             nullable: true
-                            properties:
-                              annotations:
-                                additionalProperties:
-                                  type: string
-                                type: object
-                              labels:
-                                additionalProperties:
-                                  type: string
-                                type: object
-                              namespace:
-                                type: string
                             type: object
+                            x-kubernetes-preserve-unknown-fields: true
                           spec:
                             description: |-
                               Service specification allows to override some fields in the service spec.
@@ -153,7 +144,7 @@ spec:
                               type:
                                 description: |-
                                   Type determines how the Service is exposed. Defaults to ClusterIP. Valid
-                                  options are ClusterIP, NodePort, and LoadBalancer.
+                                  options are ExternalName, ClusterIP, NodePort, and LoadBalancer.
                                   More info: https://kubernetes.io/docs/concepts/services-networking/service/#publishing-services-service-types
                                 type: string
                             type: object
@@ -267,8 +258,6 @@ spec:
             x-kubernetes-validations:
             - message: KubevirtClusterTemplate Spec is immutable
               rule: self == oldSelf
-        required:
-        - spec
         type: object
     served: true
     storage: true
