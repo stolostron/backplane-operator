@@ -698,7 +698,6 @@ spec:
           - helmreleases
           - multiclusterapplicationsetreports
           - placementrules
-          - subscriptionreports
           - subscriptions
           verbs:
           - list

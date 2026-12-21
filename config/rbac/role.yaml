@@ -556,13 +556,6 @@ rules:
   - patch
   - update
 - apiGroups:
-  - app.k8s.io
-  resources:
-  - applications
-  verbs:
-  - list
-  - watch
-- apiGroups:
   - appconfiguration.azure.com
   resources:
   - configurationstores
@@ -628,7 +621,6 @@ rules:
   - helmreleases
   - multiclusterapplicationsetreports
   - placementrules
-  - subscriptionreports
   - subscriptions
   verbs:
   - list

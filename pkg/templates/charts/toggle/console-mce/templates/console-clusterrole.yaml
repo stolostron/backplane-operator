@@ -219,14 +219,6 @@ rules:
   - provisionings
 
 - apiGroups:
-  - app.k8s.io
-  resources:
-  - applications
-  verbs:
-  - list
-  - watch
-
-- apiGroups:
   - apps.open-cluster-management.io
   resources:
   - channels
@@ -234,7 +226,6 @@ rules:
   - helmreleases
   - placementrules
   - subscriptions
-  - subscriptionreports
   - multiclusterapplicationsetreports
   verbs:
   - list
