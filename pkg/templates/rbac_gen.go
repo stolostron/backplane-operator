@@ -35,10 +35,10 @@ package main
 //+kubebuilder:rbac:groups="",resources=configmaps/status,verbs=get;update;patch
 //+kubebuilder:rbac:groups="",resources=configmaps/status,verbs=get;update;patch
 //+kubebuilder:rbac:groups="",resources=configmaps/status,verbs=get;update;patch
+//+kubebuilder:rbac:groups="",resources=configmaps;endpoints;persistentvolumeclaims;services,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;jobs;namespaces;pods,verbs=list;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;namespaces;serviceaccounts;services,verbs=create;get;list;update;watch;patch;delete;deletecollection
 //+kubebuilder:rbac:groups="",resources=configmaps;persistentvolumeclaims;secrets;serviceaccounts;services,verbs=create;delete;get;list;patch;update;watch
-//+kubebuilder:rbac:groups="",resources=configmaps;persistentvolumeclaims;services,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=*
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=*
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=create;delete;get;list;patch;update;watch
@@ -47,6 +47,7 @@ package main
 //+kubebuilder:rbac:groups="",resources=configmaps;serviceaccounts,verbs=delete;list
 //+kubebuilder:rbac:groups="",resources=configmaps;services,verbs=get;list;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;services,verbs=get;list;watch
+//+kubebuilder:rbac:groups="",resources=endpoints/restricted,verbs=create
 //+kubebuilder:rbac:groups="",resources=events,verbs=create
 //+kubebuilder:rbac:groups="",resources=events,verbs=create
 //+kubebuilder:rbac:groups="",resources=events,verbs=create
