@@ -32,10 +32,15 @@ spec:
           resources:
           - operatorgroups
           verbs:
-          - get
-          - list
-          - watch
           - create
+        - apiGroups:
+          - operators.coreos.com
+          resourceNames:
+          - '{{ `{{OPERATOR_GROUP_NAME}}` }}'
+          resources:
+          - operatorgroups
+          verbs:
+          - get
           - update
           - patch
           - delete
@@ -61,6 +66,6 @@ spec:
         spec:
           channel: '{{ `{{CHANNEL}}` }}'
           installPlanApproval: '{{ `{{UPGRADE_APPROVAL}}` }}'
-          name: '{{ `{{OPERATOR_PACKAGE}}` }}'
+          name: openshift-cert-manager-operator
           source: '{{ `{{CATALOG_SOURCE}}` }}'
           sourceNamespace: '{{ `{{CATALOG_SOURCE_NAMESPACE}}` }}'
