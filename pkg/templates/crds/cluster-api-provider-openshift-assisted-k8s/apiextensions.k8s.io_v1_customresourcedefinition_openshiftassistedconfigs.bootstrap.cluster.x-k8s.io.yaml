@@ -404,6 +404,15 @@ spec:
                 description: CpuArchitecture specifies the target CPU architecture.
                   Default is x86_64
                 type: string
+              installerArgs:
+                description: |-
+                  InstallerArgs is the additional installer arguments to be passed to the host at install time.
+                  They are appended to the arguments derived from KernelArguments, and are restricted to the
+                  flags assisted-service allows.
+                items:
+                  type: string
+                type: array
+                x-kubernetes-list-type: atomic
               kernelArguments:
                 description: |-
                   KernelArguments is the additional kernel arguments to be passed during boot time of the discovery image.
@@ -663,8 +672,10 @@ spec:
                 description: v1beta1Conditions holds the v1beta1 style conditions
                   for backward compatibility with CAPI conditions utilities.
                 items:
-                  description: Condition defines an observation of a Cluster API resource
-                    operational state.
+                  description: |-
+                    Condition defines an observation of a Cluster API resource operational state.
+
+                    Deprecated: This type is deprecated and is going to be removed when support for v1beta1 will be dropped. Please see https://github.com/kubernetes-sigs/cluster-api/blob/main/docs/proposals/20240916-improve-status-in-CAPI-resources.md for more details.
                   properties:
                     lastTransitionTime:
                       description: |-

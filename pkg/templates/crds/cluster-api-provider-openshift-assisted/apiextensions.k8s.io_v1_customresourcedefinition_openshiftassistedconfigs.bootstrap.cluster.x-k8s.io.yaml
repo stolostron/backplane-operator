@@ -1,24 +1,14 @@
----
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.2
+    service.beta.openshift.io/inject-cabundle: "true"
   labels:
     cluster.x-k8s.io/v1beta1: v1alpha1
     cluster.x-k8s.io/v1beta2: v1alpha2
-  annotations:
-    service.beta.openshift.io/inject-cabundle: "true"
-    controller-gen.kubebuilder.io/version: v0.17.2
   name: openshiftassistedconfigs.bootstrap.cluster.x-k8s.io
 spec:
-  group: bootstrap.cluster.x-k8s.io
-  names:
-    kind: OpenshiftAssistedConfig
-    listKind: OpenshiftAssistedConfigList
-    plural: openshiftassistedconfigs
-    shortNames:
-    - oac
-    - oacs
-    singular: openshiftassistedconfig
   conversion:
     strategy: Webhook
     webhook:
@@ -30,6 +20,15 @@ spec:
       conversionReviewVersions:
       - v1
       - v1beta1
+  group: bootstrap.cluster.x-k8s.io
+  names:
+    kind: OpenshiftAssistedConfig
+    listKind: OpenshiftAssistedConfigList
+    plural: openshiftassistedconfigs
+    shortNames:
+    - oac
+    - oacs
+    singular: openshiftassistedconfig
   scope: Namespaced
   versions:
   - deprecated: true
@@ -673,8 +672,10 @@ spec:
                 description: v1beta1Conditions holds the v1beta1 style conditions
                   for backward compatibility with CAPI conditions utilities.
                 items:
-                  description: Condition defines an observation of a Cluster API resource
-                    operational state.
+                  description: |-
+                    Condition defines an observation of a Cluster API resource operational state.
+
+                    Deprecated: This type is deprecated and is going to be removed when support for v1beta1 will be dropped. Please see https://github.com/kubernetes-sigs/cluster-api/blob/main/docs/proposals/20240916-improve-status-in-CAPI-resources.md for more details.
                   properties:
                     lastTransitionTime:
                       description: |-

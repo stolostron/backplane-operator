@@ -1,24 +1,14 @@
----
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.2
+    service.beta.openshift.io/inject-cabundle: "true"
   labels:
     cluster.x-k8s.io/v1beta1: v1alpha2
     cluster.x-k8s.io/v1beta2: v1alpha3
-  annotations:
-    service.beta.openshift.io/inject-cabundle: "true"
-    controller-gen.kubebuilder.io/version: v0.17.2
   name: openshiftassistedcontrolplanes.controlplane.cluster.x-k8s.io
 spec:
-  group: controlplane.cluster.x-k8s.io
-  names:
-    kind: OpenshiftAssistedControlPlane
-    listKind: OpenshiftAssistedControlPlaneList
-    plural: openshiftassistedcontrolplanes
-    shortNames:
-    - oacp
-    - oacps
-    singular: openshiftassistedcontrolplane
   conversion:
     strategy: Webhook
     webhook:
@@ -30,6 +20,15 @@ spec:
       conversionReviewVersions:
       - v1
       - v1beta1
+  group: controlplane.cluster.x-k8s.io
+  names:
+    kind: OpenshiftAssistedControlPlane
+    listKind: OpenshiftAssistedControlPlaneList
+    plural: openshiftassistedcontrolplanes
+    shortNames:
+    - oacp
+    - oacps
+    singular: openshiftassistedcontrolplane
   scope: Namespaced
   versions:
   - additionalPrinterColumns:
@@ -870,7 +869,7 @@ spec:
                     type: object
                     x-kubernetes-validations:
                     - message: infraStorageClass is required when CSI driver is enabled
-                      rule: '!has(self.enabled) || !self.enabled || (has(self.infraStorageClass) && self.infraStorageClass != '''')'
+                      rule: '!self.enabled || self.infraStorageClass != '''''
                   diskEncryption:
                     description: DiskEncryption is the configuration to enable/disable
                       disk encryption for cluster nodes.

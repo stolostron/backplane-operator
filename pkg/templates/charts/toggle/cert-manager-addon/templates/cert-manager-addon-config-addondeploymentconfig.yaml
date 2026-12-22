@@ -10,8 +10,6 @@ spec:
     value: '{{ index .Values.global.templateOverrides "cert_manager_addon_operator_group_name" | default "cert-manager-operator" }}'
   - name: SUBSCRIPTION_NAME
     value: '{{ index .Values.global.templateOverrides "cert_manager_addon_subscription_name" | default "openshift-cert-manager-operator" }}'
-  - name: OPERATOR_PACKAGE
-    value: '{{ index .Values.global.templateOverrides "cert_manager_addon_operator_package" | default "openshift-cert-manager-operator" }}'
   - name: CHANNEL
     value: '{{ index .Values.global.templateOverrides "cert_manager_addon_channel" | default "stable-v1" }}'
   - name: CATALOG_SOURCE
