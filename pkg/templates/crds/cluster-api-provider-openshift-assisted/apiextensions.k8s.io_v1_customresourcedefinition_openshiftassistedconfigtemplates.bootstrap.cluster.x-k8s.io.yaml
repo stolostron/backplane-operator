@@ -1,21 +1,14 @@
----
 apiVersion: apiextensions.k8s.io/v1
 kind: CustomResourceDefinition
 metadata:
+  annotations:
+    controller-gen.kubebuilder.io/version: v0.17.2
+    service.beta.openshift.io/inject-cabundle: "true"
   labels:
     cluster.x-k8s.io/v1beta1: v1alpha1
     cluster.x-k8s.io/v1beta2: v1alpha2
-  annotations:
-    service.beta.openshift.io/inject-cabundle: "true"
-    controller-gen.kubebuilder.io/version: v0.17.2
   name: openshiftassistedconfigtemplates.bootstrap.cluster.x-k8s.io
 spec:
-  group: bootstrap.cluster.x-k8s.io
-  names:
-    kind: OpenshiftAssistedConfigTemplate
-    listKind: OpenshiftAssistedConfigTemplateList
-    plural: openshiftassistedconfigtemplates
-    singular: openshiftassistedconfigtemplate
   conversion:
     strategy: Webhook
     webhook:
@@ -27,6 +20,12 @@ spec:
       conversionReviewVersions:
       - v1
       - v1beta1
+  group: bootstrap.cluster.x-k8s.io
+  names:
+    kind: OpenshiftAssistedConfigTemplate
+    listKind: OpenshiftAssistedConfigTemplateList
+    plural: openshiftassistedconfigtemplates
+    singular: openshiftassistedconfigtemplate
   scope: Namespaced
   versions:
   - deprecated: true
