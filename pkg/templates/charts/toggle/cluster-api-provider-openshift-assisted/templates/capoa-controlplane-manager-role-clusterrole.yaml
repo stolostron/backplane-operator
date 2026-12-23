@@ -8,6 +8,7 @@ rules:
   - ""
   resources:
   - configmaps
+  - endpoints
   - persistentvolumeclaims
   - services
   verbs:
@@ -18,6 +19,12 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - ""
+  resources:
+  - endpoints/restricted
+  verbs:
+  - create
 - apiGroups:
   - ""
   resources:
