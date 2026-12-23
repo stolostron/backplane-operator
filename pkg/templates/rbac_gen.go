@@ -236,7 +236,6 @@ package main
 //+kubebuilder:rbac:groups=app.azure.com,resources=authconfigs/finalizers;authconfigs/status;containerapps/finalizers;containerapps/status;jobs/finalizers;jobs/status;managedenvironments/finalizers;managedenvironments/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=app.azure.com,resources=authconfigs;containerapps;jobs;managedenvironments,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=app.azure.com,resources=authconfigs;containerapps;jobs;managedenvironments,verbs=create;delete;get;list;patch;update;watch
-//+kubebuilder:rbac:groups=app.k8s.io,resources=applications,verbs=list;watch
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores/finalizers;configurationstores/status;keyvalues/finalizers;keyvalues/status;replicas/finalizers;replicas/status;snapshots/finalizers;snapshots/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores/finalizers;configurationstores/status;keyvalues/finalizers;keyvalues/status;replicas/finalizers;replicas/status;snapshots/finalizers;snapshots/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores;keyvalues;replicas;snapshots,verbs=create;delete;get;list;patch;update;watch
@@ -254,7 +253,7 @@ package main
 //+kubebuilder:rbac:groups=apps,resources=replicasets,verbs=get
 //+kubebuilder:rbac:groups=apps,resources=replicasets,verbs=get
 //+kubebuilder:rbac:groups=apps,resources=replicasets;deployments,verbs=get;list;watch;create;update;patch
-//+kubebuilder:rbac:groups=apps.open-cluster-management.io,resources=channels;gitopsclusters;helmreleases;placementrules;subscriptions;subscriptionreports;multiclusterapplicationsetreports,verbs=list;watch
+//+kubebuilder:rbac:groups=apps.open-cluster-management.io,resources=channels;gitopsclusters;helmreleases;placementrules;subscriptions;multiclusterapplicationsetreports,verbs=list;watch
 //+kubebuilder:rbac:groups=apps.open-cluster-management.io,resources=deployables;deployables/status,verbs=get;list;watch;update;patch
 //+kubebuilder:rbac:groups=apps.openshift.io,resources=deploymentconfigs,verbs=get;list;watch
 //+kubebuilder:rbac:groups=argoproj.io,resources=applications;applicationsets;argocds,verbs=list;watch
