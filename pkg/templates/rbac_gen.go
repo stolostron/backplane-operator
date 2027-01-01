@@ -4,6 +4,7 @@ package main
 
 //+kubebuilder:rbac:groups="",resources=configmaps,verbs=create
 //+kubebuilder:rbac:groups="",resources=configmaps,verbs=create;delete;get;list;patch;update;watch
+//+kubebuilder:rbac:groups="",resources=configmaps,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=configmaps,verbs=create;get;list;watch
 //+kubebuilder:rbac:groups="",resources=configmaps,verbs=create;update;get;delete
 //+kubebuilder:rbac:groups="",resources=configmaps,verbs=get
@@ -38,7 +39,6 @@ package main
 //+kubebuilder:rbac:groups="",resources=configmaps;jobs;namespaces;pods,verbs=list;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;namespaces;serviceaccounts;services,verbs=create;get;list;update;watch;patch;delete;deletecollection
 //+kubebuilder:rbac:groups="",resources=configmaps;persistentvolumeclaims;secrets;serviceaccounts;services,verbs=create;delete;get;list;patch;update;watch
-//+kubebuilder:rbac:groups="",resources=configmaps;persistentvolumeclaims;services,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=*
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=*
 //+kubebuilder:rbac:groups="",resources=configmaps;secrets,verbs=create;delete;get;list;patch;update;watch
@@ -92,7 +92,6 @@ package main
 //+kubebuilder:rbac:groups="",resources=namespaces,verbs=list
 //+kubebuilder:rbac:groups="",resources=namespaces;secrets,verbs=create;get;list;update;watch
 //+kubebuilder:rbac:groups="",resources=namespaces;secrets;pods;pods/portforward,verbs=*
-//+kubebuilder:rbac:groups="",resources=namespaces;serviceaccounts,verbs=create;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=nodes,verbs=delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=nodes,verbs=delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
@@ -100,7 +99,6 @@ package main
 //+kubebuilder:rbac:groups="",resources=nodes,verbs=get;list;watch
 //+kubebuilder:rbac:groups="",resources=nodes;pods;endpoints;services;secrets,verbs=get;watch;list
 //+kubebuilder:rbac:groups="",resources=pods,verbs=get
-//+kubebuilder:rbac:groups="",resources=pods,verbs=get;list;watch
 //+kubebuilder:rbac:groups="",resources=pods,verbs=list
 //+kubebuilder:rbac:groups="",resources=pods,verbs=list
 //+kubebuilder:rbac:groups="",resources=pods,verbs=list
@@ -186,10 +184,8 @@ package main
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agentclassifications;agents;agentserviceconfigs;hypershiftagentserviceconfigs;infraenvs,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agents,verbs=delete;get;list;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agents,verbs=delete;get;list;update;watch
-//+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agents;infraenvs,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agents;infraenvs,verbs=get;list;watch;update
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agents;infraenvs;nmstateconfigs;agentserviceconfigs,verbs=list;watch
-//+kubebuilder:rbac:groups=agent-install.openshift.io,resources=agentserviceconfigs,verbs=get;list;patch;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=infraenvs,verbs=create;delete;get;list;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=infraenvs,verbs=create;delete;get;list;update;watch
 //+kubebuilder:rbac:groups=agent-install.openshift.io,resources=infraenvs,verbs=get;list;watch
@@ -217,7 +213,6 @@ package main
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=get;list;watch
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=list;watch;get
-//+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions,verbs=update
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions/status,verbs=update;patch
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions;customresourcedefinitions/status,verbs=create;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=apiextensions.k8s.io,resources=customresourcedefinitions;customresourcedefinitions/status,verbs=create;get;list;patch;update;watch
@@ -241,7 +236,6 @@ package main
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores/finalizers;configurationstores/status;keyvalues/finalizers;keyvalues/status;replicas/finalizers;replicas/status;snapshots/finalizers;snapshots/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores;keyvalues;replicas;snapshots,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=appconfiguration.azure.com,resources=configurationstores;keyvalues;replicas;snapshots,verbs=create;delete;get;list;patch;update;watch
-//+kubebuilder:rbac:groups=apps,resources=deployments,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=apps,resources=deployments,verbs=create;get;list;update;watch;patch;delete
 //+kubebuilder:rbac:groups=apps,resources=deployments,verbs=delete;list
 //+kubebuilder:rbac:groups=apps,resources=deployments,verbs=get;list;watch
@@ -302,7 +296,6 @@ package main
 //+kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=get;create
 //+kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=get;create
 //+kubebuilder:rbac:groups=authorization.openshift.io,resources=clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;patch;delete
-//+kubebuilder:rbac:groups=batch,resources=jobs,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;list;watch;create;update;patch;delete
 //+kubebuilder:rbac:groups=batch,resources=jobs,verbs=get;watch;list;delete;create
 //+kubebuilder:rbac:groups=batch.azure.com,resources=batchaccounts,verbs=create;delete;get;list;patch;update;watch
@@ -324,7 +317,6 @@ package main
 //+kubebuilder:rbac:groups=cache.azure.com,resources=redis;redisaccesspolicies;redisaccesspolicyassignments;redisenterprisedatabaseaccesspolicyassignments;redisenterprisedatabases;redisenterprises;redisfirewallrules;redislinkedservers;redispatchschedules,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=cache.azure.com,resources=redis;redisaccesspolicies;redisaccesspolicyassignments;redisenterprisedatabaseaccesspolicyassignments;redisenterprisedatabases;redisenterprises;redisfirewallrules;redislinkedservers;redispatchschedules,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=capi-provider.agent-install.openshift.io,resources=agentmachines,verbs=list;watch
-//+kubebuilder:rbac:groups=cdi.kubevirt.io,resources=datavolumes,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=cdi.kubevirt.io,resources=datavolumes,verbs=get;list;watch
 //+kubebuilder:rbac:groups=cdn.azure.com,resources=afdcustomdomains/finalizers;afdcustomdomains/status;afdendpoints/finalizers;afdendpoints/status;afdorigingroups/finalizers;afdorigingroups/status;afdorigins/finalizers;afdorigins/status;profiles/finalizers;profiles/status;profilesendpoints/finalizers;profilesendpoints/status;routes/finalizers;routes/status;rules/finalizers;rules/status;rulesets/finalizers;rulesets/status;secrets/finalizers;secrets/status;securitypolicies/finalizers;securitypolicies/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=cdn.azure.com,resources=afdcustomdomains/finalizers;afdcustomdomains/status;afdendpoints/finalizers;afdendpoints/status;afdorigingroups/finalizers;afdorigingroups/status;afdorigins/finalizers;afdorigins/status;profiles/finalizers;profiles/status;profilesendpoints/finalizers;profilesendpoints/status;routes/finalizers;routes/status;rules/finalizers;rules/status;rulesets/finalizers;rulesets/status;secrets/finalizers;secrets/status;securitypolicies/finalizers;securitypolicies/status,verbs=get;patch;update
@@ -569,7 +561,7 @@ package main
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls,verbs=list;watch
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls/finalizers,verbs=update
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls/status,verbs=get
-//+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls/status,verbs=get;patch
+//+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls/status,verbs=get
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls;agentclusterinstalls/status,verbs=get;list;watch
 //+kubebuilder:rbac:groups=extensions.hive.openshift.io,resources=agentclusterinstalls;agentclusterinstalls/status,verbs=get;list;watch
@@ -756,7 +748,6 @@ package main
 //+kubebuilder:rbac:groups=operator.open-cluster-management.io,resources=clustermanagers/status,verbs=update;patch
 //+kubebuilder:rbac:groups=operator.open-cluster-management.io,resources=klusterlets,verbs=create;delete;deletecollection;get;list;patch;update;watch;escalate
 //+kubebuilder:rbac:groups=operator.open-cluster-management.io,resources=multiclusterhubs,verbs=get;list;watch
-//+kubebuilder:rbac:groups=operator.openshift.io,resources=dnses;ingresscontrollers,verbs=get;list;patch;update;watch
 //+kubebuilder:rbac:groups=operators.coreos.com,resources=clusterserviceversions,verbs=get;list
 //+kubebuilder:rbac:groups=operators.coreos.com,resources=subscriptions,verbs=get;list;watch
 //+kubebuilder:rbac:groups=policy.open-cluster-management.io,resources=placementbindings;policies;policyautomations;policysets,verbs=list;watch
@@ -767,7 +758,6 @@ package main
 //+kubebuilder:rbac:groups=quota.azure.com,resources=quotas,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=quota.azure.com,resources=quotas/finalizers;quotas/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=quota.azure.com,resources=quotas/finalizers;quotas/status,verbs=get;patch;update
-//+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=create;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings;clusterroles;rolebindings;roles,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings;rolebindings,verbs=create;get;list;update;watch;patch;delete
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles/finalizers,verbs=get;update
@@ -779,7 +769,6 @@ package main
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings;clusterrolebindings,verbs=create;get;update;delete
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings;roles,verbs=delete;list
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=create;delete;get;list;patch;update;watch;escalate;bind
-//+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=create;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=get;list;watch;create;update;delete
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings,verbs=get;list;watch;create;update;patch
 //+kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=roles;rolebindings;clusterroles;clusterrolebindings,verbs=get;list;watch;create;update;delete
@@ -810,10 +799,8 @@ package main
 //+kubebuilder:rbac:groups=resources.azure.com,resources=resourcegroups/finalizers;resourcegroups/status,verbs=get;patch;update
 //+kubebuilder:rbac:groups=resources.azure.com,resources=resourcegroups/status,verbs=get;list;watch
 //+kubebuilder:rbac:groups=resources.azure.com,resources=resourcegroups/status,verbs=get;list;watch
-//+kubebuilder:rbac:groups=route.openshift.io,resources=routes,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=route.openshift.io,resources=routes,verbs=get
 //+kubebuilder:rbac:groups=route.openshift.io,resources=routes,verbs=get;list;create;delete;update;patch
-//+kubebuilder:rbac:groups=route.openshift.io,resources=routes/custom-host,verbs=create;patch;update
 //+kubebuilder:rbac:groups=route.openshift.io,resources=routes;routes/custom-host,verbs=create;delete;get;list;patch;update;watch
 //+kubebuilder:rbac:groups=route.openshift.io,resources=routes;routes/custom-host,verbs=create;get
 //+kubebuilder:rbac:groups=runtime.cluster.x-k8s.io,resources=extensionconfigs;extensionconfigs/status,verbs=get;list;patch;update;watch
