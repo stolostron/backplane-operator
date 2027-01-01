@@ -55,19 +55,18 @@ spec:
         env:
 {{- if .Values.global.pullSecret }}
         - name: AGENT_IMAGE_PULL_SECRET
-          value: {{ .Values.global.pullSecret | quote }}
+          value: {{ .Values.global.pullSecret }}
 {{- end }}
 {{- if .Values.hubconfig.proxyConfigs }}
         - name: HTTP_PROXY
-          value: {{ .Values.hubconfig.proxyConfigs.HTTP_PROXY | quote }}
+          value: {{ .Values.hubconfig.proxyConfigs.HTTP_PROXY }}
         - name: HTTPS_PROXY
-          value: {{ .Values.hubconfig.proxyConfigs.HTTPS_PROXY | quote }}
+          value: {{ .Values.hubconfig.proxyConfigs.HTTPS_PROXY }}
         - name: NO_PROXY
-          value: {{ .Values.hubconfig.proxyConfigs.NO_PROXY | quote }}
-{{- else }}
+          value: {{ .Values.hubconfig.proxyConfigs.NO_PROXY }}
+{{- end }}
         - name: NO_PROXY
           value: 127.0.0.1,localhost
-{{- end }}
         image: '{{ .Values.global.imageOverrides.cluster_api_provider_kubevirt }}'
         imagePullPolicy: '{{ .Values.global.pullPolicy }}'
         livenessProbe:
@@ -110,7 +109,7 @@ spec:
       hostPID: false
 {{- if .Values.global.pullSecret }}
       imagePullSecrets:
-      - name: {{ .Values.global.pullSecret | quote }}
+      - name: {{ .Values.global.pullSecret }}
 {{- end }}
 {{- with .Values.hubconfig.nodeSelector }}
       nodeSelector:
@@ -133,7 +132,7 @@ spec:
         {{ if .Operator }} operator: {{ .Operator }} {{- end }}
         {{ if .Value }} value: {{ .Value }} {{- end }}
         {{ if .Effect }} effect: {{ .Effect }} {{- end }}
-        {{ if ne .TolerationSeconds nil }} tolerationSeconds: {{ .TolerationSeconds }} {{- end }}
+        {{ if .TolerationSeconds }} tolerationSeconds: {{ .TolerationSeconds }} {{- end }}
         {{- end }}
 {{- end }}
       volumes:

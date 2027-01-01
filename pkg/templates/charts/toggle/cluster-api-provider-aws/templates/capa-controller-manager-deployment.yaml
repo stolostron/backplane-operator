@@ -49,8 +49,8 @@ spec:
         - --diagnostics-address=:8443
         - --insecure-diagnostics=false
         - --disable-controllers=unmanaged
-        - --tls-min-version=VersionTLS13
-        - --tls-cipher-suites=
+        - --tls-min-version=$(TLS_MIN_VERSION)
+        - --tls-cipher-suites=$(TLS_CIPHER_SUITES)
         command:
         - /bin/cluster-api-provider-aws-controller-manager
         env:
@@ -72,6 +72,23 @@ spec:
           value: ''
         - name: OCM_CONFIG
           value: /ocm/ocm.json
+        - name: SSL_CERT_DIR
+          value: /etc/capa/ca-bundle:/etc/ssl/certs:/etc/pki/tls/certs
+        - name: TLS_MIN_VERSION
+          valueFrom:
+            configMapKeyRef:
+              key: minTLSVersion
+              name: ocm-tls-profile
+              optional: true
+        - name: TLS_CIPHER_SUITES
+          valueFrom:
+            configMapKeyRef:
+              key: cipherSuites
+              name: ocm-tls-profile
+              optional: true
+        envFrom:
+        - configMapRef:
+            name: capa-tls-profile-defaults
         image: '{{ .Values.global.imageOverrides.cluster_api_provider_aws_rhel9 }}'
         imagePullPolicy: '{{ .Values.global.pullPolicy }}'
         livenessProbe:
@@ -112,6 +129,8 @@ spec:
           readOnly: true
         - mountPath: /home/.aws
           name: credentials
+        - mountPath: /etc/capa/ca-bundle
+          name: trusted-ca-bundle
       hostIPC: false
       hostNetwork: false
       hostPID: false
@@ -154,3 +173,11 @@ spec:
       - name: credentials
         secret:
           secretName: capa-manager-bootstrap-credentials
+      - configMap:
+          defaultMode: 420
+          items:
+          - key: ca-bundle.crt
+            path: tls-ca-bundle.pem
+          name: trusted-ca-bundle
+          optional: true
+        name: trusted-ca-bundle
